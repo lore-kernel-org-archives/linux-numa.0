@@ -1,33 +1,170 @@
-From: Kazunori Asayama <asayama@sm.sony.co.jp>
-Subject: Re: Unexpected warning on non-NUMA host
-Date: Tue, 13 Jan 2009 10:57:53 +0900
-Message-ID: <496BF521.8000101@sm.sony.co.jp>
-References: <496741AD.7020006@sm.sony.co.jp> <20090109151536.GA8939@sgi.com>
+From: Bernhard Walle <bwalle@suse.de>
+Subject: [PATCH] Remove numa_maps(5)
+Date: Wed, 14 Jan 2009 13:59:49 +0100
+Message-ID: <23ddff6976716d2e0ee8.1231937989@hale.suse.de>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+Content-Type: multipart/mixed; boundary="===============5827694969302256266=="
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20090109151536.GA8939@sgi.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+To: linux-numa@vger.kernel.org
+Cc: cpw@sgi.com
+
+--===============5827694969302256266==
 Content-Type: text/plain; charset="us-ascii"
-To: Cliff Wickman <cpw@sgi.com>
-Cc: linux-numa@vger.kernel.org
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
 
-Cliff,
+Since the manpage is maintained in the Linux manpages tree now, we don't need
+it in numactl any more. In fact, it just adds file conflicts to distributor's
+packages.
 
-Cliff Wickman wrote:
-> In doing so, it emits the warning you see if it cannot open
-> /sys/devices/system/node.
-> It sets  maxconfigurednode = 0
-> Perhaps it shouldn't complain, but just go on quietly to avoid
-> the noise on a non-NUMA platform.
-> 
-> Any objection?
 
-Sounds good for me.
+Signed-off-by: Bernhard Walle <bwalle@suse.de>
 
-Thanks,
--- 
-(Kazunori Asayama
-  (asayama@sm.sony.co.jp))
-t
+
+2 files changed, 109 deletions(-)
+Makefile    |    1 
+numa_maps.5 |  108 -----------------------------------------------------------
+
+
+
+--===============5827694969302256266==
+Content-Type: text/x-patch; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+Content-Disposition: attachment; filename=numactl-2.0.3-rc1.patch
+
+Since the manpage is maintained in the Linux manpages tree now, we don't need
+it in numactl any more. In fact, it just adds file conflicts to distributor's
+packages.
+
+
+Signed-off-by: Bernhard Walle <bwalle@suse.de>
+
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -134,7 +134,6 @@
+ 	install -m 0644 numactl.8 ${prefix}/share/man/man8
+ 	install -m 0644 numa.3 ${prefix}/share/man/man3
+ 	( cd ${prefix}/share/man/man3 ; for i in $$(./manlinks) ; do ln -sf numa.3 $$i.3 ; done )
+-	install -m 0644 numa_maps.5 ${prefix}/share/man/man5
+ 	mkdir -p ${libdir}
+ 	install -m 0755 libnuma.so.1 ${libdir}
+ 	cd ${libdir} ; ln -sf libnuma.so.1 libnuma.so
+diff --git a/numa_maps.5 b/numa_maps.5
+deleted file mode 100644
+--- a/numa_maps.5
++++ /dev/null
+@@ -1,108 +0,0 @@
+-.\" Copyright (c) 2005 Silicon Graphics Incorporated.
+-.\" Christoph Lameter, <clameter@sgi.com>.
+-.\"
+-.TH NUMA_MAPS 5 "06 March 2006" "Linux 2.6" "Linux Programmer's Manual"
+-.SH NAME
+-numa_maps \- information about a process' numa memory policy and allocation
+-.SH DESCRIPTION
+-The file
+-.B /proc/<pid>/numa_maps
+-contains information about each memory range used by a given process,
+-displaying--among other information--the effective memory policy for
+-that memory range and on which nodes the pages have been allocated.
+-
+-.B numa_maps
+-is a read-only file.
+-When
+-.B /proc/<pid>/numa_maps
+-is read, the kernel will scan the virtual address space of the specified
+-process and report how memory is used.  One line is displayed for each
+-unique memory range of the process.
+-.P
+-The first field of each line shows the starting address of the memory range.
+-This field allows a correlation with contents of the
+-.B /proc/<pid>/maps
+-file which contains the end address of the range and other information,
+-such as the access permissions and sharing.
+-.P
+-The second field shows the memory policy currently in effect for the
+-memory range.
+-Note that the effective policy is not necessarily the policy installed by the
+-process for that memory range.
+-Specifically, if the process installed a "default" policy for that range, the
+-effective policy for that range will be the task policy which may or may not
+-be "default".
+-.P
+-The rest of the line contains information about the pages allocated in
+-the memory range.
+-.DT
+-.SS Possible information items
+-.TP 1.5i
+-.I N<node>=<nr_pages>
+-The number of pages allocated on
+-.IR <node> .
+-.I <nr_pages>
+-includes only pages currently mapped by the process.
+-Page migration and memory reclaim may have temporarily unmapped pages
+-associated with this memory range.
+-These pages may only show up again after the process has attempted to reference
+-them.
+-If the memory range represents a shared memory area or file mapping,
+-other processes may currently have additional pages mapped in a
+-corresponding memory range.
+-.TP 1.5i
+-.I file=<filename>
+-The file backing the memory range.
+-If the file is mapped as private, write accesses may have generated
+-COW (Copy-On-Write) pages in this memory range.
+-These pages are displayed as anonymous pages.
+-.TP 1.5i
+-.I heap
+-Memory range is used for the heap.
+-.TP 1.5i
+-.I stack
+-Memory range is used for the stack.
+-.TP 1.5i
+-.I huge
+-Huge memory range.
+-The page counts shown are huge pages and not regular sized pages.
+-.TP 1.5i
+-.I anon=<pages>
+-The number of anonymous page in the range.
+-.TP 1.5i
+-.I dirty=<pages>
+-Number of dirty pages
+-.TP 1.5i
+-.I mapped=<pages>
+-Total number of mapped pages, if different from
+-.IR dirty and
+-.I anon
+-pages.
+-.TP 1.5i
+-.I mapmax=<count>
+-Maximum mapcount (number of processes mapping a single page) encountered
+-during the scan.
+-This may be used as an indicator of the degree sharing occuring in a
+-given memory range.
+-.TP 1.5i
+-.I swapcache=<count>
+-Number of pages that have an associated entry on a swap device.
+-.TP 1.5i
+-.I active=<pages>
+-The number of pages on the active list.
+-This field is only shown if different from the number of pages in this range.
+-This means that some inactive pages exist in the memory range that may be
+-removed from memory by the swapper soon.
+-.TP 1.5i
+-.I writeback=<pages>
+-Number of pages that are currently being written out to disk.
+-.SH FILES
+-.IR /proc/<pid>/numa_maps ,
+-.IR /proc/<pid>/maps .
+-.SH "SEE ALSO"
+-.BR set_mempolicy (2),
+-.BR mbind (2),
+-.BR migratepages (8),
+-.BR numactl (8),
+-.BR cpuset (8).
+-
+
+--===============5827694969302256266==--
