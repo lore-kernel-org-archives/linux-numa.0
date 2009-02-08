@@ -1,65 +1,79 @@
-From: Arnd Bergmann <arnd@arndb.de>
-Subject: [PATCH] fix output of numactl --hardware with >BITS_PER_LONG cpus
-Date: Wed, 28 Jan 2009 17:41:16 +0100
-Message-ID: <200901281741.17419.arnd@arndb.de>
-Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+From: Mike Frysinger <vapier@gentoo.org>
+Subject: [PATCH] cleanup build flags a bit
+Date: Sun,  8 Feb 2009 15:02:52 -0500
+Message-ID: <1234123372-9584-1-git-send-email-vapier@gentoo.org>
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-To: Cliff Wickman <cpw@sgi.com>
-Cc: linux-numa@vger.kernel.org, hannsj_uhl@de.ibm.com, wmb@us.ibm.com
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
 
-There was evidently a glitch in the conversion of numactl to libnuma2:
+Make sure we respect LDFLAGS, use LDLIBS for libs and not LDFLAGS (so the
+link ordering is correct), and allow people to set AR/RANLIB to the right
+cross-toolchain.
 
-The print_node_cpus function tries to find the size of the bitmask,
-which it no longer needs to. This results in printing only the
-first word of the CPU mask.
+Signed-off-by: Mike Frysinger <vapier@gentoo.org>
+---
+ Makefile |   15 +++++++++------
+ 1 files changed, 9 insertions(+), 6 deletions(-)
 
-This fixes the function to print all available CPUs again.
-
-Found by Bill Buros on a 128-way 64 bit system.
-
-Signed-off-by: Arnd Bergmann <arnd@arndb.de>
-
-diff --git a/numactl.c b/numactl.c
-index 2de33d8..f1a7166 100644
---- a/numactl.c
-+++ b/numactl.c
-@@ -199,28 +199,16 @@ static void print_distances(int maxnode)
+diff --git a/Makefile b/Makefile
+index 52a7363..544cb54 100755
+--- a/Makefile
++++ b/Makefile
+@@ -48,8 +48,8 @@ numactl: numactl.o util.o shm.o bitops.o libnuma.so
  
- void print_node_cpus(int node)
- {
--	int len = 1;
- 	int conf_cpus = numa_num_configured_cpus();
-+	int i, err;
-+	struct bitmask *cpus;
+ migratepages: migratepages.c util.o bitops.o libnuma.so
  
--	for (;;) { 
--		int i, err;
--		struct bitmask *cpus;
--
--		cpus = numa_bitmask_alloc(conf_cpus);
--		errno = 0;
--		err = numa_node_to_cpus(node, cpus);
--		if (err < 0) {
--			if (errno == ERANGE) {
--				len *= 2; 
--				continue;
--			}
--			break; 
--		}
--		for (i = 0; i < len*BITS_PER_LONG; i++) 
-+	cpus = numa_bitmask_alloc(conf_cpus);
-+	err = numa_node_to_cpus(node, cpus);
-+	if (err >= 0) 
-+		for (i = 0; i < conf_cpus; i++) 
- 			if (numa_bitmask_isbitset(cpus, i))
- 				printf(" %d", i);
--		break;
--	}
- 	putchar('\n');
- }
++migspeed: LDLIBS += -lrt
+ migspeed: migspeed.o util.o libnuma.so
+-	${CC} migspeed.c -o migspeed util.o libnuma.so -lrt
  
+ util.o: util.c
+ 
+@@ -57,7 +57,7 @@ memhog: util.o memhog.o libnuma.so
+ 
+ numactl.o: numactl.c
+ 
+-numademo: override LDFLAGS += -lm
++numademo: LDLIBS += -lm
+ # GNU make 3.80 appends BENCH_CFLAGS twice. Bug? It's harmless though.
+ numademo: CFLAGS += -DHAVE_STREAM_LIB -DHAVE_MT -DHAVE_CLEAR_CACHE ${BENCH_CFLAGS}
+ stream_lib.o: CFLAGS += ${BENCH_CFLAGS}
+@@ -72,24 +72,27 @@ numademo.o: numademo.c libnuma.so
+ 
+ numamon: numamon.o
+ 
++stream: LDLIBS += -lm
+ stream: stream_lib.o stream_main.o  libnuma.so util.o
+-	${CC} -o stream ${CFLAGS} stream_lib.o stream_main.o util.o -L. -lnuma -lm
++	${CC} ${CFLAGS} ${LDFLAGS} -o $@ $^ ${LDLIBS}
+ 
+ stream_main.o: stream_main.c
+ 
+ libnuma.so.1: versions.ldscript
+ 
+ libnuma.so.1: libnuma.o syscall.o distance.o
+-	${CC} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -o libnuma.so.1 $(filter-out versions.ldscript,$^)
++	${CC} ${LDFLAGS} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -o libnuma.so.1 $(filter-out versions.ldscript,$^)
+ 
+ libnuma.so: libnuma.so.1
+ 	ln -sf libnuma.so.1 libnuma.so
+ 
+ libnuma.o : CFLAGS += -fPIC
+ 
++AR ?= ar
++RANLIB ?= ranlib
+ libnuma.a: libnuma.o syscall.o distance.o
+-	ar rc $@ $^
+-	ranlib $@
++	$(AR) rc $@ $^
++	$(RANLIB) $@
+ 
+ distance.o : CFLAGS += -fPIC
+ 
+-- 
+1.6.1.2
+
