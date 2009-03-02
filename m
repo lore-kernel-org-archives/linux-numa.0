@@ -1,81 +1,109 @@
-From: "Amit K. Arora" <aarora@linux.vnet.ibm.com>
-Subject: Results after applying the patch
-Date: Mon, 2 Mar 2009 18:57:35 +0530
-Message-ID: <20090302132735.GC32416@amitarora.in.ibm.com>
-References: <20090302130546.GA31167@amitarora.in.ibm.com>
+From: Cliff Wickman <cpw@sgi.com>
+Subject: Re: [PATCH] cleanup build flags a bit
+Date: Mon, 2 Mar 2009 07:56:41 -0600
+Message-ID: <20090302135641.GA1587@sgi.com>
+References: <1234123372-9584-1-git-send-email-vapier@gentoo.org>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <20090302130546.GA31167@amitarora.in.ibm.com>
+In-Reply-To: <1234123372-9584-1-git-send-email-vapier@gentoo.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
-Cc: aarora@linux.vnet.ibm.com
+To: Mike Frysinger <vapier@gentoo.org>
+Cc: linux-numa@vger.kernel.org
 
-On Mon, Mar 02, 2009 at 06:35:46PM +0530, Amit K. Arora wrote:
-> # ls /sys/devices/system/node
-> has_cpu  has_normal_memory  node0  node1  node4  node5  online  possible
-> # numactl --hardware
-> available: 6 nodes (0-5)
-> node 0 cpus: 0 1 2 3
-> node 0 size: 15232 MB
-> node 0 free: 2265 MB
-> node 1 cpus: 4 5 6 7
-> node 1 size: 16256 MB
-> node 1 free: 3108 MB
-> libnuma: Warning: /sys not mounted or invalid. Assuming one node: No
-> such file or directory
-> node 2 cpus:
-> node 2 size: <not available>
-> node 2 free: <not available>
-> node 3 cpus:
-> node 3 size: <not available>
-> node 3 free: <not available>
-> node 4 cpus: 8 9 10 11
-> node 4 size: 16000 MB
-> node 4 free: 9292 MB
-> node 5 cpus: 12 13 14 15
-> node 5 size: 16128 MB
-> node 5 free: 9479 MB
-> node distances:
-> node   0   1   2   3   4   5 
->   0:  10  20  20  20  20  10 
->   1:  20  10  20  20   0   0 
->   2:   0   0   0   0   0   0 
->   3:   0   0   0   0   0   0 
->   4:   0   0   0  1112145  1024  2607344 
->   5:  1024  2607344  1024  2607344   0   0 
+Hi Mike,
 
-After applying the two patches, we see following result on the same
-system:
+Thanks much for the patch.
 
-# export LD_LIBRARY_PATH=`pwd`
-# ./numactl --hardware
-available: 4 nodes (0-1,4-5)
-node 0 cpus: 0 1 2 3
-node 0 size: 15232 MB
-node 0 free: 2273 MB
-node 1 cpus: 4 5 6 7
-node 1 size: 16256 MB
-node 1 free: 3108 MB
-node 4 cpus: 8 9 10 11
-node 4 size: 16000 MB
-node 4 free: 9292 MB
-node 5 cpus: 12 13 14 15
-node 5 size: 16128 MB
-node 5 free: 9479 MB
-node distances:
-node   0   1   2   3   4   5 
-  0:  10  20   0   0  20  20 
-  1:  20  10   0   0  20  20 
-  2:   0   0   0   0   0   0 
-  3:   0   0   0   0   0   0 
-  4:  20  20   0   0  10  20 
-  5:  20  20   0   0  20  10 
+It has sat in my inbox long enough (sorry).  I tested it along
+with Amit's patches this morning.
+The standard tests pass on ia64 (8 nodes).
 
+The patch is in the numactl-2.0.3-rc2.tar.gz tarball at
+ftp://oss.sgi.com/www/projects/libnuma/download/
 
---
-Regards,
-Amit Arora
+Any other review and testing is welcome.
+
+-Cliff
+
+On Sun, Feb 08, 2009 at 03:02:52PM -0500, Mike Frysinger wrote:
+> Make sure we respect LDFLAGS, use LDLIBS for libs and not LDFLAGS (so the
+> link ordering is correct), and allow people to set AR/RANLIB to the right
+> cross-toolchain.
+> 
+> Signed-off-by: Mike Frysinger <vapier@gentoo.org>
+> ---
+>  Makefile |   15 +++++++++------
+>  1 files changed, 9 insertions(+), 6 deletions(-)
+> 
+> diff --git a/Makefile b/Makefile
+> index 52a7363..544cb54 100755
+> --- a/Makefile
+> +++ b/Makefile
+> @@ -48,8 +48,8 @@ numactl: numactl.o util.o shm.o bitops.o libnuma.so
+>  
+>  migratepages: migratepages.c util.o bitops.o libnuma.so
+>  
+> +migspeed: LDLIBS += -lrt
+>  migspeed: migspeed.o util.o libnuma.so
+> -	${CC} migspeed.c -o migspeed util.o libnuma.so -lrt
+>  
+>  util.o: util.c
+>  
+> @@ -57,7 +57,7 @@ memhog: util.o memhog.o libnuma.so
+>  
+>  numactl.o: numactl.c
+>  
+> -numademo: override LDFLAGS += -lm
+> +numademo: LDLIBS += -lm
+>  # GNU make 3.80 appends BENCH_CFLAGS twice. Bug? It's harmless though.
+>  numademo: CFLAGS += -DHAVE_STREAM_LIB -DHAVE_MT -DHAVE_CLEAR_CACHE ${BENCH_CFLAGS}
+>  stream_lib.o: CFLAGS += ${BENCH_CFLAGS}
+> @@ -72,24 +72,27 @@ numademo.o: numademo.c libnuma.so
+>  
+>  numamon: numamon.o
+>  
+> +stream: LDLIBS += -lm
+>  stream: stream_lib.o stream_main.o  libnuma.so util.o
+> -	${CC} -o stream ${CFLAGS} stream_lib.o stream_main.o util.o -L. -lnuma -lm
+> +	${CC} ${CFLAGS} ${LDFLAGS} -o $@ $^ ${LDLIBS}
+>  
+>  stream_main.o: stream_main.c
+>  
+>  libnuma.so.1: versions.ldscript
+>  
+>  libnuma.so.1: libnuma.o syscall.o distance.o
+> -	${CC} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -o libnuma.so.1 $(filter-out versions.ldscript,$^)
+> +	${CC} ${LDFLAGS} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -o libnuma.so.1 $(filter-out versions.ldscript,$^)
+>  
+>  libnuma.so: libnuma.so.1
+>  	ln -sf libnuma.so.1 libnuma.so
+>  
+>  libnuma.o : CFLAGS += -fPIC
+>  
+> +AR ?= ar
+> +RANLIB ?= ranlib
+>  libnuma.a: libnuma.o syscall.o distance.o
+> -	ar rc $@ $^
+> -	ranlib $@
+> +	$(AR) rc $@ $^
+> +	$(RANLIB) $@
+>  
+>  distance.o : CFLAGS += -fPIC
+>  
+> -- 
+> 1.6.1.2
+> 
+> --
+> To unsubscribe from this list: send the line "unsubscribe linux-numa" in
+> the body of a message to majordomo@vger.kernel.org
+> More majordomo info at  http://vger.kernel.org/majordomo-info.html
+
+-- 
+Cliff Wickman
+Silicon Graphics, Inc.
+cpw@sgi.com
+(651) 683-3824
