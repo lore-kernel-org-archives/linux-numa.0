@@ -1,7 +1,7 @@
 From: "Amit K. Arora" <aarora@linux.vnet.ibm.com>
-Subject: [PATCH 2/2] ignore unavailable NUMA nodes
-Date: Mon, 2 Mar 2009 18:53:40 +0530
-Message-ID: <20090302132340.GB32416@amitarora.in.ibm.com>
+Subject: Results after applying the patch
+Date: Mon, 2 Mar 2009 18:57:35 +0530
+Message-ID: <20090302132735.GC32416@amitarora.in.ibm.com>
 References: <20090302130546.GA31167@amitarora.in.ibm.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
@@ -14,92 +14,67 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: aarora@linux.vnet.ibm.com
 
-Patch: numactl-ignore-nonavailable-nodes.patch
+On Mon, Mar 02, 2009 at 06:35:46PM +0530, Amit K. Arora wrote:
+> # ls /sys/devices/system/node
+> has_cpu  has_normal_memory  node0  node1  node4  node5  online  possible
+> # numactl --hardware
+> available: 6 nodes (0-5)
+> node 0 cpus: 0 1 2 3
+> node 0 size: 15232 MB
+> node 0 free: 2265 MB
+> node 1 cpus: 4 5 6 7
+> node 1 size: 16256 MB
+> node 1 free: 3108 MB
+> libnuma: Warning: /sys not mounted or invalid. Assuming one node: No
+> such file or directory
+> node 2 cpus:
+> node 2 size: <not available>
+> node 2 free: <not available>
+> node 3 cpus:
+> node 3 size: <not available>
+> node 3 free: <not available>
+> node 4 cpus: 8 9 10 11
+> node 4 size: 16000 MB
+> node 4 free: 9292 MB
+> node 5 cpus: 12 13 14 15
+> node 5 size: 16128 MB
+> node 5 free: 9479 MB
+> node distances:
+> node   0   1   2   3   4   5 
+>   0:  10  20  20  20  20  10 
+>   1:  20  10  20  20   0   0 
+>   2:   0   0   0   0   0   0 
+>   3:   0   0   0   0   0   0 
+>   4:   0   0   0  1112145  1024  2607344 
+>   5:  1024  2607344  1024  2607344   0   0 
 
-This patch fixes the problem of displaying wrong number of "available"
-nodes. It also ignores non-existent nodes and thus avoids the wrong
-warning message also.
+After applying the two patches, we see following result on the same
+system:
 
-Signed-off-by: Amit K Arora <aarora@linux.vnet.ibm.com>
+# export LD_LIBRARY_PATH=`pwd`
+# ./numactl --hardware
+available: 4 nodes (0-1,4-5)
+node 0 cpus: 0 1 2 3
+node 0 size: 15232 MB
+node 0 free: 2273 MB
+node 1 cpus: 4 5 6 7
+node 1 size: 16256 MB
+node 1 free: 3108 MB
+node 4 cpus: 8 9 10 11
+node 4 size: 16000 MB
+node 4 free: 9292 MB
+node 5 cpus: 12 13 14 15
+node 5 size: 16128 MB
+node 5 free: 9479 MB
+node distances:
+node   0   1   2   3   4   5 
+  0:  10  20   0   0  20  20 
+  1:  20  10   0   0  20  20 
+  2:   0   0   0   0   0   0 
+  3:   0   0   0   0   0   0 
+  4:  20  20   0   0  10  20 
+  5:  20  20   0   0  20  10 
 
-diff -Nuarp numactl-2.0.3-rc2.ORG/libnuma.c numactl-2.0.3-rc2/libnuma.c
---- numactl-2.0.3-rc2.ORG/libnuma.c	2009-03-02 05:10:10.000000000 -0600
-+++ numactl-2.0.3-rc2/libnuma.c	2009-03-02 05:11:01.000000000 -0600
-@@ -54,6 +54,8 @@ struct bitmask *numa_all_cpus_ptr = NULL
- static unsigned long *node_cpu_mask_v1[NUMA_NUM_NODES];
- struct bitmask **node_cpu_mask_v2;
- 
-+char *nodes_allowed_list = NULL;
-+
- WEAK void numa_error(char *where);
- 
- #ifdef __thread
-@@ -452,6 +454,12 @@ set_thread_constraints(void)
- 			maxprocnode =
- 				read_mask(buffer + 15, numa_all_nodes_ptr);
- 		}
-+		if (strncmp(buffer,"Mems_allowed_list:",18) == 0) {
-+			nodes_allowed_list = malloc(strlen(buffer)-18);
-+			strncpy(nodes_allowed_list, buffer + 19,
-+				strlen(buffer) - 19);
-+			nodes_allowed_list[strlen(nodes_allowed_list)-1] = '\0';
-+		}
- 	}
- 	fclose(f);
- 	free(buffer);
-diff -Nuarp numactl-2.0.3-rc2.ORG/numactl.c numactl-2.0.3-rc2/numactl.c
---- numactl-2.0.3-rc2.ORG/numactl.c	2009-03-02 05:10:10.000000000 -0600
-+++ numactl-2.0.3-rc2/numactl.c	2009-03-02 05:11:01.000000000 -0600
-@@ -214,13 +214,24 @@ void print_node_cpus(int node)
- 
- void hardware(void)
- { 
--	int i;
-+	int i, numconfigurednodes=0;
- 	int maxnode = numa_num_configured_nodes()-1;
--	printf("available: %d nodes (0-%d)\n", 1+maxnode, maxnode); 	
-+
-+	for (i = 0; i<=maxnode; i++)
-+		if (numa_bitmask_isbitset(numa_all_nodes_ptr, i))
-+			numconfigurednodes++;
-+	if (nodes_allowed_list)
-+		printf("available: %d nodes (%s)\n", numconfigurednodes, nodes_allowed_list);
-+	else
-+		printf("available: %d nodes (0-%d)\n", maxnode+1, maxnode); 	
-+		
- 	for (i = 0; i <= maxnode; i++) { 
- 		char buf[64];
- 		long long fr;
- 		unsigned long long sz = numa_node_size64(i, &fr); 
-+		if (!numa_bitmask_isbitset(numa_all_nodes_ptr, i))
-+			continue;
-+
- 		printf("node %d cpus:", i);
- 		print_node_cpus(i);
- 		printf("node %d size: %s\n", i, fmt_mem(sz, buf));
-diff -Nuarp numactl-2.0.3-rc2.ORG/numa.h numactl-2.0.3-rc2/numa.h
---- numactl-2.0.3-rc2.ORG/numa.h	2009-03-02 05:10:10.000000000 -0600
-+++ numactl-2.0.3-rc2/numa.h	2009-03-02 05:11:01.000000000 -0600
-@@ -161,6 +161,8 @@ extern struct bitmask *numa_no_nodes_ptr
- /* Source compatibility */
- extern nodemask_t numa_no_nodes;
- 
-+extern char *nodes_allowed_list;
-+
- /* Only run and allocate memory from a specific set of nodes. */
- void numa_bind(struct bitmask *nodes);
- 
-diff -Nuarp numactl-2.0.3-rc2.ORG/versions.ldscript numactl-2.0.3-rc2/versions.ldscript
---- numactl-2.0.3-rc2.ORG/versions.ldscript	2009-03-02 05:10:10.000000000 -0600
-+++ numactl-2.0.3-rc2/versions.ldscript	2009-03-02 05:11:01.000000000 -0600
-@@ -143,6 +143,7 @@ libnuma_1.2 {
-     numa_tonode_memory;
-     numa_tonodemask_memory;
-     numa_warn;
-+    nodes_allowed_list;
-   local:
-     *;
- } libnuma_1.1;
 
 --
 Regards,
