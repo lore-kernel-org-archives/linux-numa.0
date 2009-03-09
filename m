@@ -1,68 +1,81 @@
-From: Mike Frysinger <vapier@gentoo.org>
-Subject: Re: [PATCH] cleanup build flags a bit
-Date: Mon, 2 Mar 2009 20:54:19 -0500
-Message-ID: <200903022054.19906.vapier@gentoo.org>
-References: <1234123372-9584-1-git-send-email-vapier@gentoo.org> <20090302135641.GA1587@sgi.com>
+From: "Amit K. Arora" <aarora@linux.vnet.ibm.com>
+Subject: [PATCH] distance table for non-contiguous NUMA nodes
+Date: Mon, 9 Mar 2009 18:47:20 +0530
+Message-ID: <20090309131720.GA6250@amitarora.in.ibm.com>
+References: <20090302130546.GA31167@amitarora.in.ibm.com> <20090302135836.GB1587@sgi.com>
 Mime-Version: 1.0
-Content-Type: multipart/signed;
-  boundary="nextPart5917397.CbVCO4OgZ3";
-  protocol="application/pgp-signature";
-  micalg=pgp-sha1
-Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20090302135641.GA1587@sgi.com>
+Content-Disposition: inline
+In-Reply-To: <20090302135836.GB1587@sgi.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
 To: Cliff Wickman <cpw@sgi.com>
 Cc: linux-numa@vger.kernel.org
 
---nextPart5917397.CbVCO4OgZ3
-Content-Type: text/plain;
-  charset="iso-8859-1"
-Content-Transfer-Encoding: quoted-printable
-Content-Disposition: inline
+Hi Cliff,
 
-On Monday 02 March 2009 08:56:41 Cliff Wickman wrote:
-> The patch is in the numactl-2.0.3-rc2.tar.gz tarball at
-> ftp://oss.sgi.com/www/projects/libnuma/download/
->
-> Any other review and testing is welcome.
+I am suggesting this new patch, which applies on top of the previous two
+(which I think you have already added to 2.0.3-rc2). This patch avoids
+showing those NUMA nodes which are unavailable when showing the NUMA
+distances too.
 
-the install target creates a man2 dir but doesnt use it
+So, currently (with previous two patches applied) the NUMA distance
+table for non-contiguous NODES looks something like this (assuming
+nodes 2 and 3 are not existing) :
 
-the package comes with a bunch of man8 pages but doesnt install them.  =20
-migratepages.8 and migspeed.8 and numastat.8 ...
+node   0   1   2   3   4   5
+  0:  10  20   0   0  20  20
+  1:  20  10   0   0  20  20
+  2:   0   0   0   0   0   0
+  3:   0   0   0   0   0   0
+  4:  20  20   0   0  10  20
+  5:  20  20   0   0  20  10
 
-it'd be nice if the install target supported $(DESTDIR) ... atm it can be=20
-mostly faked by only setting prefix when installing ...
+Please note that for non-existing NODES 2 and 3, a NUMA distance of "0"
+is being shown, which doesn't make sense.
 
-the optional install of numa examples is a little odd ... why not just alwa=
-ys=20
-install them ?
+Hence I propose this patch which will skip the unavailable nodes (in
+this case NODE 2 and 3), while printing the NUMA distances and the
+output on the same machine will look something like:
 
-HTH
-=2Dmike
+node   0   1   4   5 
+  0:  10  20  20  20 
+  1:  20  10  20  20 
+  4:  20  20  10  20 
+  5:  20  20  20  10 
 
---nextPart5917397.CbVCO4OgZ3
-Content-Type: application/pgp-signature; name=signature.asc 
-Content-Description: This is a digitally signed message part.
 
------BEGIN PGP SIGNATURE-----
-Version: GnuPG v2.0.10 (GNU/Linux)
+Please find the patch below. Thanks!
 
-iQIcBAABAgAGBQJJrI3LAAoJEEFjO5/oN/WBWs4QAM/EXn1aAfPHBMqD1AAUAhEd
-H4u/kvzLBc2/SUQ3/o5o70uXrBsPzaUV41CRx+PiozCL5fkjvrDJTMOlMXhLOlVU
-FNjpD0V9zr+kNDm+jDZEIHIrt2UjgLi4xRiwsR9jSL0KRLhahqXh0xMd9DU6MWiR
-H5yZ/gwQTUKBjCzal9AQ5cERo9clDKBkGuaodpHyfWmoEtQcT7gRrxpVf5zEAc3H
-J4tDxtnRuJNQFom4l323sOmnDgPx/n37QgfcfaDEvm1giDE3vkfyjNBat0kedIOT
-792W6GDm/ARMGAfgdaDTw1/mKQA9vM9yGE4I2xvYpWxhwWzb/LuaqijlZjhqjq4q
-XkDESvtbRFRp0f8j3LW4udY8De56sUtrPRRKVCppd7BIwTGJmGGPOHkPjq3d9h/a
-R5ead508fCUVNzGSFAi1KlpVdy+hzFPhBF/3XQx6IutVxPE2L8vVFMwVDN8jorBt
-k7GT4RD34i5gSK94wFVr5g1Bh3iJW/1IpoZmv4ZWZ7GwpSWcW+5mmEiDWvuRyaBW
-InbA9rjPXj6tHzKXmnJPU6/pN3LmGPPqj+qJpN2qL9OFGPczLrvPSgqmH2bFbd3j
-OdblE8QqGw6l1Ajw2RzqRSLekuOMU8XSCGAFcR8BAZUU/Yf+1eRpGPQpL8Iq+6OL
-wVYR6YU/QHkMnTnKv6xb
-=sYAX
------END PGP SIGNATURE-----
 
---nextPart5917397.CbVCO4OgZ3--
+Signed-off-by: Amit K Arora <aarora@linux.vnet.ibm.com>
+
+diff -Nuarp numactl-2.0.3-rc2.ORG/numactl.c numactl-2.0.3-rc2/numactl.c
+--- numactl-2.0.3-rc2.ORG/numactl.c	2009-03-09 18:43:05.000000000 +0530
++++ numactl-2.0.3-rc2/numactl.c	2009-03-09 18:43:14.000000000 +0530
+@@ -187,12 +187,16 @@ static void print_distances(int maxnode)
+ 	printf("node distances:\n"); 
+ 	printf("node ");
+ 	for (i = 0; i <= maxnode; i++) 
+-		printf("% 3d ", i);
++		if (numa_bitmask_isbitset(numa_all_nodes_ptr, i))
++			printf("% 3d ", i);
+ 	printf("\n");
+ 	for (i = 0; i <= maxnode; i++) {
++		if (!numa_bitmask_isbitset(numa_all_nodes_ptr, i))
++			continue;
+ 		printf("% 3d: ", i);
+-		for (k = 0; k <= maxnode; k++) 
+-			printf("% 3d ", numa_distance(i,k)); 
++		for (k = 0; k <= maxnode; k++)
++			if (numa_bitmask_isbitset(numa_all_nodes_ptr, k))
++				printf("% 3d ", numa_distance(i,k)); 
+ 		printf("\n");
+ 	}			
+ }
+
+--
+Regards,
+Amit Arora
