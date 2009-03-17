@@ -1,81 +1,62 @@
-From: "Amit K. Arora" <aarora@linux.vnet.ibm.com>
-Subject: [PATCH] distance table for non-contiguous NUMA nodes
-Date: Mon, 9 Mar 2009 18:47:20 +0530
-Message-ID: <20090309131720.GA6250@amitarora.in.ibm.com>
-References: <20090302130546.GA31167@amitarora.in.ibm.com> <20090302135836.GB1587@sgi.com>
+From: Kornilios Kourtis <kkourt@cslab.ece.ntua.gr>
+Subject: [PATCH] bitmask memory leaks
+Date: Tue, 17 Mar 2009 02:52:51 +0200
+Message-ID: <20090317005251.GA9543@solar.cslab.ece.ntua.gr>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <20090302135836.GB1587@sgi.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Cliff Wickman <cpw@sgi.com>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-Hi Cliff,
+Fix bitmask memory leaks in numa_alloc_onnode() and numa_preferred()
 
-I am suggesting this new patch, which applies on top of the previous two
-(which I think you have already added to 2.0.3-rc2). This patch avoids
-showing those NUMA nodes which are unavailable when showing the NUMA
-distances too.
-
-So, currently (with previous two patches applied) the NUMA distance
-table for non-contiguous NODES looks something like this (assuming
-nodes 2 and 3 are not existing) :
-
-node   0   1   2   3   4   5
-  0:  10  20   0   0  20  20
-  1:  20  10   0   0  20  20
-  2:   0   0   0   0   0   0
-  3:   0   0   0   0   0   0
-  4:  20  20   0   0  10  20
-  5:  20  20   0   0  20  10
-
-Please note that for non-existing NODES 2 and 3, a NUMA distance of "0"
-is being shown, which doesn't make sense.
-
-Hence I propose this patch which will skip the unavailable nodes (in
-this case NODE 2 and 3), while printing the NUMA distances and the
-output on the same machine will look something like:
-
-node   0   1   4   5 
-  0:  10  20  20  20 
-  1:  20  10  20  20 
-  4:  20  20  10  20 
-  5:  20  20  20  10 
-
-
-Please find the patch below. Thanks!
-
-
-Signed-off-by: Amit K Arora <aarora@linux.vnet.ibm.com>
-
-diff -Nuarp numactl-2.0.3-rc2.ORG/numactl.c numactl-2.0.3-rc2/numactl.c
---- numactl-2.0.3-rc2.ORG/numactl.c	2009-03-09 18:43:05.000000000 +0530
-+++ numactl-2.0.3-rc2/numactl.c	2009-03-09 18:43:14.000000000 +0530
-@@ -187,12 +187,16 @@ static void print_distances(int maxnode)
- 	printf("node distances:\n"); 
- 	printf("node ");
- 	for (i = 0; i <= maxnode; i++) 
--		printf("% 3d ", i);
-+		if (numa_bitmask_isbitset(numa_all_nodes_ptr, i))
-+			printf("% 3d ", i);
- 	printf("\n");
- 	for (i = 0; i <= maxnode; i++) {
-+		if (!numa_bitmask_isbitset(numa_all_nodes_ptr, i))
-+			continue;
- 		printf("% 3d: ", i);
--		for (k = 0; k <= maxnode; k++) 
--			printf("% 3d ", numa_distance(i,k)); 
-+		for (k = 0; k <= maxnode; k++)
-+			if (numa_bitmask_isbitset(numa_all_nodes_ptr, k))
-+				printf("% 3d ", numa_distance(i,k)); 
- 		printf("\n");
- 	}			
+--- libnuma.c.orig	2009-03-16 23:09:13.000000000 +0000
++++ libnuma.c	2009-03-16 23:30:45.000000000 +0000
+@@ -927,8 +927,10 @@ void *numa_alloc_onnode(size_t size, int
+ 	mem = mmap(0, size, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS,
+ 		   0, 0);  
+ 	if (mem == (char *)-1)
+-		return NULL;		
+-	dombind(mem, size, bind_policy, bmp);
++		mem = NULL;
++	else 
++		dombind(mem, size, bind_policy, bmp);
++	numa_bitmask_free(bmp);
+ 	return mem; 	
+ } 
+ 
+@@ -1505,6 +1507,7 @@ int numa_run_on_node(int node)
+ int numa_preferred(void)
+ { 
+ 	int policy;
++	int ret;
+ 	struct bitmask *bmp;
+ 
+ 	bmp = numa_allocate_nodemask();
+@@ -1513,12 +1516,17 @@ int numa_preferred(void)
+ 		int i;
+ 		int max = numa_num_possible_nodes();
+ 		for (i = 0; i < max ; i++) 
+-			if (numa_bitmask_isbitset(bmp, i))
+-				return i; 
++			if (numa_bitmask_isbitset(bmp, i)){
++				ret = i;
++				goto end;
++			}
+ 	}
+ 	/* could read the current CPU from /proc/self/status. Probably 
+ 	   not worth it. */
+-	return 0; /* or random one? */
++	ret = 0; /* or random one? */
++end:
++	numa_bitmask_free(bmp);
++	return ret;
  }
+ 
+ void numa_set_preferred(int node)
 
---
-Regards,
-Amit Arora
+-- 
+Kornilios Kourtis
