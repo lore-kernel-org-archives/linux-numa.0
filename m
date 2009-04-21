@@ -1,73 +1,63 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: Re: Off topic: Numactl "distance" wrong
-Date: Fri, 3 Apr 2009 16:05:58 -0500
-Message-ID: <20090403210558.GA14768@sgi.com>
-References: <f3177b9e0904031302p8aef826u1874a8b9d9af0840@mail.gmail.com> <49D66E83.5070606@inria.fr> <86802c440904031349v31f84f8anf082db7505e60387@mail.gmail.com>
+From: Brice Goglin <Brice.Goglin@inria.fr>
+Subject: wrong parsing to /proc/self/status causes wrong out-of-range errors
+Date: Tue, 21 Apr 2009 17:48:18 +0200
+Message-ID: <49EDEAC2.6040400@inria.fr>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <86802c440904031349v31f84f8anf082db7505e60387@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Yinghai Lu <yhlu.kernel@gmail.com>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
+Cc: ianw@debian.org
 
-Hi Yinghai,
+Hello,
 
-On Fri, Apr 03, 2009 at 01:49:27PM -0700, Yinghai Lu wrote:
-> On Fri, Apr 3, 2009 at 1:16 PM, Brice Goglin <Brice.Goglin@inria.fr> wrote:
-> > Chris Worley wrote:
-> >> Sorry for an off topic, but I'm hoping somebody can point me in the
-> >> right direction of where to direct this question...
-> >>
-> >> I have an Opteron system where I've seen the HW diagrams, and each of
-> >> 4 sockets is directly connected (HT) to two other sockets, and two HT
-> >> hops away from a third (i.e. a simple square topology, no X in the
-> >> middle).
-> >>
-> >> Yet, "numactl --hardware" shows but one hop to each socket:
-> >>
-> >> # numactl --hardware
-> >> ...
-> >> node   0   1   2   3
-> >>   0:  10  20  20  20
-> >>   1:  20  10  20  20
-> >>   2:  20  20  10  20
-> >>   3:  20  20  20  10
-> >>
-> >> I know this is wrong.
-> >>
-> >> Who would be the right person (or list) to talk about this?
+After upgrading a quad-socket quad-core machine from 2.6.27 to 2.6.29,
+numactl now reports that --physcpubind=X is an out-of-range CPU when
+12<=X<16
+(while obviously we still have 16 cores in this machine).
+Same problem on other machines with 2.6.29: the last 4 cores are
+"out-of-range".
+First observed with Debian's 2.0.3-rc1 but seems to occur with 2.0.3-rc2
+as well.
 
-Could you try the latest version?  
-It's available at ftp://oss.sgi.com/www/projects/libnuma/download/
+It appears that this is caused by set_thread_constraints() passing a
+wrong pointer to read_mask() when trying to gather maxproccpu and
+maxprocnode from /proc/self/status. It points to the second character
+of the mask instead of the first one, thus loosing one "f", which means
+4 cores are lost.
 
--Cliff
+The kernel code generating the "Cpus_allowed:" and "Mems_allowed:" masks
+in /proc/self/status has changed recently, so maybe the formatting
+changed a bit (whitespaces?).
+
+The patch below fixes this problem by just passing a pointer to the first
+character after ":". read_mask/strtoul are able to skip whitespaces anyway,
+so no need to bother trying to guess how many whitespaces follow ":" in the
+caller.
+
+Brice
 
 
+Signed-off-by: Brice Goglin <Brice.Goglin@inria.fr>
 
-> >>
-> >
-> > IIRC, the motherboard/BIOS is supposed to report numa distances through
-> > the PXM ACPI method. But I have never seen any opteron box do it
-> > properly. So you just get 10 for "local" and 20 for "remote". Some
-> > Itanium machines however report actual distances.
-> 
-> for x86 64 bit, we are copying SLIT table and save another copy.
-> 
-> could provide one /sys interface to make user could modify it...
-> 
-> YH
-> --
-> To unsubscribe from this list: send the line "unsubscribe linux-kernel" in
-> the body of a message to majordomo@vger.kernel.org
-> More majordomo info at  http://vger.kernel.org/majordomo-info.html
-> Please read the FAQ at  http://www.tux.org/lkml/
+diff -ur numactl-2.0.3~rc1/libnuma.c numactl-2.0.3~rc1.save/libnuma.c
+--- numactl-2.0.3~rc1/libnuma.c	2008-12-09 20:38:07.000000000 +0100
++++ numactl-2.0.3~rc1.save/libnuma.c	2009-04-21 15:44:19.000000000 +0200
+@@ -479,11 +479,11 @@
+ 
+ 	while (getline(&buffer, &buflen, f) > 0) {
+ 		if (strncmp(buffer,"Cpus_allowed:",13) == 0)
+-			maxproccpu = read_mask(buffer + 15, numa_all_cpus_ptr);
++			maxproccpu = read_mask(buffer + 13, numa_all_cpus_ptr);
+ 
+ 		if (strncmp(buffer,"Mems_allowed:",13) == 0) {
+ 			maxprocnode =
+-				read_mask(buffer + 15, numa_all_nodes_ptr);
++				read_mask(buffer + 13, numa_all_nodes_ptr);
+ 		}
+ 	}
+ 	fclose(f);
 
--- 
-Cliff Wickman
-Silicon Graphics, Inc.
-cpw@sgi.com
-(651) 683-3824
+
