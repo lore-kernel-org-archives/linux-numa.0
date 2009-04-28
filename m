@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH 4/8] numactl/libnuma - return freeable bitmasks
-Date: Tue, 28 Apr 2009 12:36:44 -0400
-Message-ID: <20090428163644.24945.43171.sendpatchset@localhost.localdomain>
+Subject: [PATCH 5/8] numactl/libnuma - fix parsing of cpu, node mask
+Date: Tue, 28 Apr 2009 12:36:50 -0400
+Message-ID: <20090428163650.24945.94082.sendpatchset@localhost.localdomain>
 References: <20090428163621.24945.95516.sendpatchset@localhost.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20090428163621.24945.95516.sendpatchset@localhost.localdomain>
@@ -13,66 +13,52 @@ Content-Transfer-Encoding: 7bit
 To: Cliff Wickman <cpi@sgi.com>
 Cc: Kornilios Kourtis <kkourt@cslab.ece.ntua.gr>, Brice Goglin <Brice.Goglin@inria.fr>, linux-numa@vger.kernel.org, eric.whitney@hp.com
 
-[PATCH 04/08] - Return freeable masks
+[PATCH 05/08] - Fix Parsing of maxproc{cpu|node} in set_thread_constraints()
 
 Against:  numactl-2.0.3-rc2
 
-The V2+ libnuma API provides functions to free masks [bit, cpu, node]
-returned by some functions.  [It should probably be more specific
-about it being the caller's responsibility to free such masks.]
-However, in some cases, the library returns pointers to libnuma
-internal masks, such as numa_no_nodes.
+NOTE:  a patch to fix this has already been posted to linux-numa by
+Brice Goglin.  This is the version that I had in my tree.
 
-Instead, return pointer to freshly allocated mask that the caller can
-free without affecting the library's internal operation.
+Hard-coded '+15' was dropping the first character of the mask.
+This caused, e.g., numactl to error out on last 4 processors of a
+platform--on a 32-cpu system, in my case.
 
-Kornilious replaced my bogus structure assignments with calls to
-copy_bitmask_to_bitmask()   --lts
+That's a tab separating the tag from the mask, so look for tab
+explicitly.
 
-
- libnuma.c |   18 ++++++++++--------
- 1 files changed, 10 insertions(+), 8 deletions(-)
+ libnuma.c |   10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
 
 Index: numactl-2.0.3-rc2/libnuma.c
 ===================================================================
---- numactl-2.0.3-rc2.orig/libnuma.c	2009-04-27 16:49:39.000000000 -0400
-+++ numactl-2.0.3-rc2/libnuma.c	2009-04-27 16:50:00.000000000 -0400
-@@ -896,9 +896,9 @@ numa_get_interleave_mask_v2(void)
+--- numactl-2.0.3-rc2.orig/libnuma.c	2009-02-13 11:17:57.000000000 -0500
++++ numactl-2.0.3-rc2/libnuma.c	2009-02-13 11:32:35.000000000 -0500
+@@ -373,6 +373,9 @@ read_mask(char *s, struct bitmask *bmp)
+ 	unsigned int *start = tmp;
+ 	unsigned int i, n = 0, m = 0;
  
- 	bmp = numa_allocate_nodemask();
- 	getpol(&oldpolicy, bmp);
--	if (oldpolicy == MPOL_INTERLEAVE)
--		return bmp;
--	return numa_no_nodes_ptr;
-+	if (oldpolicy != MPOL_INTERLEAVE)
-+		copy_bitmask_to_bitmask(numa_no_nodes_ptr, bmp);
-+	return bmp;
- } 
- __asm__(".symver numa_get_interleave_mask_v2,numa_get_interleave_mask@@libnuma_1.2");
++	if (!s)
++		return 0;	/* shouldn't happen */
++
+ 	i = strtoul(s, &end, 16);
  
-@@ -1055,9 +1055,9 @@ numa_get_membind_v2(void)
+ 	/* Skip leading zeros */
+@@ -445,12 +448,15 @@ set_thread_constraints(void)
+ 	}
  
- 	bmp = numa_allocate_nodemask();
- 	getpol(&oldpolicy, bmp);
--	if (oldpolicy == MPOL_BIND)
--		return bmp;
--	return numa_all_nodes_ptr;
-+	if (oldpolicy != MPOL_BIND)
-+		copy_bitmask_to_bitmask(numa_all_nodes_ptr, bmp);
-+	return bmp;
- } 
- __asm__(".symver numa_get_membind_v2,numa_get_membind@@libnuma_1.2");
+ 	while (getline(&buffer, &buflen, f) > 0) {
++		/* mask starts after [last] tab */
++		char  *mask = strrchr(buffer,'\t') + 1;
++
+ 		if (strncmp(buffer,"Cpus_allowed:",13) == 0)
+-			maxproccpu = read_mask(buffer + 15, numa_all_cpus_ptr);
++			maxproccpu = read_mask(mask, numa_all_cpus_ptr);
  
-@@ -1629,8 +1629,10 @@ numa_parse_nodestring(char *s)
- 
- 	mask = numa_allocate_nodemask();
- 
--	if (s[0] == 0)
--		return numa_no_nodes_ptr;
-+	if (s[0] == 0){
-+		copy_bitmask_to_bitmask(numa_no_nodes_ptr, mask);
-+		return mask; /* return freeable mask */
-+	}
- 	if (*s == '!') {
- 		invert = 1;
- 		s++;
+ 		if (strncmp(buffer,"Mems_allowed:",13) == 0) {
+ 			maxprocnode =
+-				read_mask(buffer + 15, numa_all_nodes_ptr);
++				read_mask(mask, numa_all_nodes_ptr);
+ 		}
+ 	}
+ 	fclose(f);
