@@ -1,17 +1,20 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
 Subject: [PATCH 1/2] mmotm: cpusetmm-update-tasks-mems_allowed-in-time-fix
-Date: Tue, 28 Apr 2009 14:02:10 -0400
-Message-ID: <20090428180210.25165.81438.sendpatchset@localhost.localdomain>
+Date: Tue, 28 Apr 2009 14:14:25 -0400
+Message-ID: <20090428181425.25190.49303.sendpatchset@localhost.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Andrew Morton <akpm@linux-foundation.org>
-Cc: linux-numa@vger.kernel.org, eric.whitney@hp.com, Miao Xie <miaox@cn.fujitsu.com>
+To: linux-mm@vger.kernel.org
+Cc: linux-numa@vger.kernel.org, eric.whitney@hp.com, Andrew Morton <akpm@linux-foundation.org>, Miao Xie <miaox@cn.fujitsu.com>
 
 PATCH 1/2 cpusetmm-update-tasks-mems_allowed-in-time-fix
+
+[forgot linux-mm in previous send.  sorry for repeat.  at least
+it's only two patches...]
 
 Against: 2.6.30-rc3-mmotm-090424-1814
 
