@@ -1,70 +1,58 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: Re: [PATCH] Limit initial tasks' and top level cpuset's
-	mems_allowed to nodes with memory
-Date: Mon, 04 May 2009 11:17:41 -0400
-Message-ID: <1241450261.7166.51.camel@lts-notebook>
-References: <1241406364.9211.18.camel@lts-notebook>
-	 <49FEBD27.1030606@cn.fujitsu.com>
-Reply-To: lts@ldl.fc.hp.com
+From: Andi Kleen <andi@firstfloor.org>
+Subject: Re: [RFC PATCH 0/4]: affinity-on-next-touch
+Date: Mon, 11 May 2009 15:22:44 +0200
+Message-ID: <87zldjn597.fsf@basil.nowhere.org>
+References: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <49FEBD27.1030606@cn.fujitsu.com>
-Sender: owner-linux-mm@kvack.org
-List-Id: <linux-numa.vger.kernel.org>
+Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de> (Stefan Lankes's message of "Mon, 11 May 2009 10:27:18 +0200")
+Sender: linux-numa-owner@vger.kernel.org
+List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: miaox@cn.fujitsu.com
-Cc: lts@ldl.fc.hp.com, Andrew Morton <akpm@linux-foundation.org>, linux-mm <linux-mm@kvack.org>, linux-numa <linux-numa@vger.kernel.org>, Mel Gorman <mel@csn.ul.ie>, Doug Chapman <doug.chapman@hp.com>, Eric Whitney <eric.whitney@hp.com>, Bjorn Helgaas <bjorn.helgaas@hp.com>
+Content-Transfer-Encoding: 7bit
+To: Stefan Lankes <lankes@lfbs.rwth-aachen.de>
+Cc: linux-kernel@vger.kernel.org, Lee.Schermerhorn@hp.com, linux-numa@vger.kernel.org
 
-On Mon, 2009-05-04 at 18:02 +0800, Miao Xie wrote: 
-> on 2009-5-4 11:06 Lee Schermerhorn wrote:
-> > Against:  2.6.20-rc3-mmotm-090428-1631
-> > 
-> > Since cpusetmm-update-tasks-mems_allowed-in-time.patch removed the call outs
-> > to cpuset_update_task_memory_state(), tasks in the top cpuset don't get their
-> > mems_allowed updated to just nodes with memory.  cpuset_init()initializes
-> > the top cpuset's mems_allowed with nodes_setall() and 
-> > cpuset_init_current_mems_allowed() and kernel_init() initialize the kernel
-> > initialization tasks' mems_allowed to all possible nodes.  Tasks in the top
-> > cpuset that inherit the init task's mems_allowed without modification will
-> > have all possible nodes set.  This can be seen by examining the Mems_allowed
-> > field in /proc/<pid>/status in such a task.
-> > 
-> > "numactl --interleave=all" also initializes the interleave node mask to all
-> > ones, depending on the masking with mems_allowed to eliminate non-existent
-> > nodes and nodes without memory.  As this was not happening, the interleave
-> > policy was attempting to dereference non-existent nodes.
-> > 
-> > This patch modifies the nodes_setall() calls in two cpuset init functions and
-> > the initialization of task #1's mems_allowed to use node_states[N_HIGH_MEMORY]. 
-> > This mask has been initialized to contain only existing nodes with memory by
-> > the time the respective init functions are called.
-> 
-> You forget to modify the cpuset_attach(). This function will initialize the
-> mems_allowed of the task which is being moved into the top cpuset by node_possible_map.
+Stefan Lankes <lankes@lfbs.rwth-aachen.de> writes:
+>
+> [Patch 1/4]: Extend the system call madvise with a new parameter
+> MADV_ACCESS_LWP (the same as used in Solaris). The specified memory area
 
-Thanks, I'll look at that.  I had tested moving tasks between cpusets
-and thought that it was working, but I'd been looking at this for a
-while and could have been imagining it.  I'll look for all uses of
-node_possible_map, etc.
+Linux does NUMA memory policies in mbind(), not madvise()
+Also if there's a new NUMA policy it should be in the standard
+Linux NUMA memory policy frame work, not inventing a new one
 
-> 
-> Beside that, if you use node_states[N_HIGH_MEMORY] to initialize the mems_allowed
-> of the tasks in the top cpuset, you must update it when adding a node with memory into
-> the system. So you also must modify cpuset_track_online_nodes().
+[I find it amazing that you did apparently so much work
+without being familiar with existing Linux NUMA policies]
 
-So, we'll need to walk the tasks in the top-level cpuset and update
-their mems_allowed on node on/off-line.  I'd have thought we already did
-that, but must admit I didn't check.  I'll take a look at how
-cpuset_track_online_nodes() interacts with mems_allowed, ...
+Your patches seem to have a lot of overlap with 
+Lee Schermerhorn's old migrate memory on cpu migration patches.
+I don't know the status of those.
 
-Lee
+> [Patch 4/4]: This part of the patch adds some counters to detect migration
+> errors and publishes these counters via /proc/vmstat. Besides this, the
+> Kconfig file is extend with the parameter CONFIG_AFFINITY_ON_NEXT_TOUCH.
+>
+> With this patch, the kernel reduces the overhead of page distribution via
+> "affinity-on-next-touch" from 2518ms to 366ms compared to the user-level
 
+The interesting part is less how much faster it is compared to an user
+space implementation, but how much this migrate on touch approach
+helps in general compared to already existing policies. Some hard
+numbers on that would appreciated.
 
+Note that for the OpenMP case old kernels sometimes had trouble because
+the threads tended to be not scheduled to the final target CPU
+on the first time slice so the memory was often first-touched
+on the wrong node. Later kernels avoided that by more aggressively
+moving the threads early.
 
+This nearly sounds like a workaround for that (I hope it's more
+than that)
 
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+If you present any benchmark make sure the kernel you're benching
+against does not have this issue.
+
+-Andi
+-- 
+ak@linux.intel.com -- Speaking for myself only.
