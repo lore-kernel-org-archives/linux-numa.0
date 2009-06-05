@@ -1,44 +1,157 @@
-From: David Rientjes <rientjes@google.com>
-Subject: Re: alloc_pages_node(... GFP_KERNEL | GFP_THISNODE ...) fails
-Date: Wed, 3 Jun 2009 11:24:24 -0700 (PDT)
-Message-ID: <alpine.DEB.2.00.0906031119570.3366@chino.kir.corp.google.com>
-References: <200905290230.16306.max@laiers.net> <f568093c0905281743i63e1a24ak681df87bc83826ce@mail.gmail.com> <alpine.DEB.1.10.0905282043390.32466@gentwo.org> <200905290309.33194.max@laiers.net> <alpine.DEB.1.10.0905290951340.17436@gentwo.org>
- <20090529150157.GT1065@one.firstfloor.org> <77c923d17135ad7a3be01d4661b51210.squirrel@mlaier.homeunix.org> <20090529163634.GW1065@one.firstfloor.org> <2a296336ee03c651417d1abadebf951c.squirrel@mlaier.homeunix.org> <20090529182649.GZ1065@one.firstfloor.org>
- <25152b734413b689c1062d16d1b3356b.squirrel@mlaier.homeunix.org> <alpine.DEB.2.00.0906021549450.8366@chino.kir.corp.google.com> <alpine.DEB.1.10.0906031003450.15621@gentwo.org>
+From: Andi Kleen <andi@firstfloor.org>
+Subject: [PATCH] numactl: Support dumping nodes of pages in shared memory
+	segments
+Date: Fri, 5 Jun 2009 11:33:24 +0200
+Message-ID: <20090605093324.GA6159@basil.nowhere.org>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1244053470; bh=smqa4juqULA3I1Je2YGX2yCTze4=;
-	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
-	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=HtIktXAYpsGedFzNnKWsRTTcOsFXmMn
-	uURm31XsNF11YXNTfdPq0A3yb+nlHtTOlGGvC/dYfp1M/6+TKpoL5/Q==
-In-Reply-To: <alpine.DEB.1.10.0906031003450.15621@gentwo.org>
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Christoph Lameter <cl@linux-foundation.org>
-Cc: Max Laier <max@laiers.net>, Andi Kleen <andi@firstfloor.org>, linux-numa@vger.kernel.org
+To: cpw@sgi.com, linux-numa@vger.kernel.org
 
-On Wed, 3 Jun 2009, Christoph Lameter wrote:
 
-> > I'm assuming that pgalloc_{zone} is being incremented correctly in
-> > /proc/vmstat if you have CONFIG_VM_EVENT_COUNTERS enabled (and that you're
-> > using a recent kernel, you never mentioned your version).
-> >
-> > Keep in mind the vm stat threshold which will purposefully neglect to
-> > update ZVCs if it is not reached.
-> 
-> ZVCs will be updated after a second or so. The threshhold is to bound
-> deviations within the ZVC update interval.
-> 
+I got a request to be able to dump the nodes individually of a shared memory
+segment. This can be very verbose for interleaving on large segments, but is still useful
+for some analysis.
 
-The point is that you can see disagreement between NUMA_HIT and 
-NR_FREE_PAGES depending on when you collect your statistics if the 
-threshold has been reached for one ZVC and not another inside the 
-interval.
+This patch implements that with a new --dump-nodes option 
 
-This likely isn't the case for Max since it's easily reproducible; I would 
-suggest checking the `count' for the allocating cpu's pcp from 
-/proc/zoneinfo as I earlier described.
+Against numactl 2.0.3-rc3
+
+-Andi
+
+---
+ numactl.8 |    5 +++++
+ numactl.c |   13 ++++++++++---
+ shm.c     |   31 +++++++++++++++++++++++++++++++
+ shm.h     |    1 +
+ 4 files changed, 47 insertions(+), 3 deletions(-)
+
+Index: numactl-2.0.3-rc3/numactl.c
+===================================================================
+--- numactl-2.0.3-rc3.orig/numactl.c
++++ numactl-2.0.3-rc3/numactl.c
+@@ -49,6 +49,7 @@ struct option opts[] = {
+ 	{"strict", 0, 0, 't'},
+ 	{"shmmode", 1, 0, 'M'},
+ 	{"dump", 0, 0, 'd'},
++	{"dump-nodes", 0, 0, 'D'},
+ 	{"shmid", 1, 0, 'I'},
+ 	{"huge", 0, 0, 'u'},
+ 	{"touch", 0, 0, 'T'},
+@@ -67,8 +68,8 @@ void usage(void)
+ 		"       numactl [--length length] [--offset offset] [--shmmode shmmode]\n"
+ 		"               [--strict]\n"
+ 		"               [--shmid id] --shm shmkeyfile | --file tmpfsfile\n"
+-		"               [--huge] [--touch]\n" 
+-		"               memory policy\n"
++		"               [--huge] [--touch] \n"
++		"               memory policy | --dump | --dump-nodes\n"
+ 		"\n"
+ 		"memory policy is --interleave, --preferred, --membind, --localalloc\n"
+ 		"nodes is a comma delimited list of node numbers or A-B ranges or all.\n"
+@@ -466,6 +467,12 @@ int main(int ac, char **av)
+ 			dump_shm();
+ 			do_dump = 1;
+ 			break;
++		case 'D': /* --dump */
++			if (shmfd < 0)
++				complain("Cannot do --dump-nodes without shared memory.\n");
++			dump_shm_nodes();
++			do_dump = 1;
++			break;
+ 		case 't': /* --strict */
+ 			did_strict = 1;
+ 			numa_set_strict(1);
+@@ -520,7 +527,7 @@ int main(int ac, char **av)
+ 		fprintf(stderr,"numactl: warning. Strict flag for process ignored.\n");
+ 
+ 	if (do_dump)
+-		usage_msg("cannot do --dump for process");
++		usage_msg("cannot do --dump|--dump-shm for process");
+ 
+ 	if (shmoption)
+ 		usage_msg("shm related option %s for process", shmoption);
+Index: numactl-2.0.3-rc3/shm.c
+===================================================================
+--- numactl-2.0.3-rc3.orig/shm.c
++++ numactl-2.0.3-rc3/shm.c
+@@ -202,6 +202,37 @@ void dump_shm(void)
+ 	dumppol(start, c, prevpol, prevnodes);
+ } 
+ 
++static void dumpnode(unsigned long long start, unsigned long long end, int node)
++{
++	printf("%016Lx-%016Lx: %d\n", shmoffset+start, shmoffset+end, node);
++}
++
++/* Dump nodes in a shared memory segment. */
++void dump_shm_nodes(void)
++{
++	int prevnode = -1, node;
++	unsigned long long c, start;
++
++	start = 0;
++	if (shmlen == 0) {
++		printf("nothing to dump\n");
++		return;
++	}
++
++	for (c = 0; c < shmlen; c += shm_pagesize) {
++		if (get_mempolicy(&node, NULL, 0, c+shmptr,
++						MPOL_F_ADDR|MPOL_F_NODE) < 0)
++			err("get_mempolicy on shm");
++		if (node == prevnode)
++			continue;
++		if (prevnode != -1)
++			dumpnode(start, c, prevnode);
++		prevnode = node;
++		start = c;
++	}
++	dumpnode(start, c, prevnode);
++}
++
+ static void vwarn(char *ptr, char *fmt, ...) 
+ { 
+ 	va_list ap;
+Index: numactl-2.0.3-rc3/shm.h
+===================================================================
+--- numactl-2.0.3-rc3.orig/shm.h
++++ numactl-2.0.3-rc3/shm.h
+@@ -8,6 +8,7 @@ extern unsigned long long shmoffset;
+ extern int shmflags;
+ 
+ extern void dump_shm(void);
++extern void dump_shm_nodes(void);
+ extern void attach_shared(char *);
+ extern void attach_sysvshm(char *);
+ extern void verify_shm(int policy, struct bitmask *);
+Index: numactl-2.0.3-rc3/numactl.8
+===================================================================
+--- numactl-2.0.3-rc3.orig/numactl.8
++++ numactl-2.0.3-rc3/numactl.8
+@@ -64,6 +64,8 @@ numactl \- Control NUMA policy for proce
+ .B \-\-touch
+ ] [
+ .B \-\-dump
++] [
++.B \-\-dump-nodes
+ ]
+ memory policy
+ .SH DESCRIPTION
+@@ -225,6 +227,9 @@ is applied when an applications maps and
+ .B \-\-dump
+ Dump policy in the specified range.
+ .TP
++.B \-\-dump-nodes
++Dump all nodes of the specific range (very verbose!)
++.TP
+ Valid node specifiers
+ .TS
+ tab(:);
+
+-- 
+ak@linux.intel.com -- Speaking for myself only.
