@@ -1,38 +1,36 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: 2.0.3 release of libnuma/numactl
-Date: Wed, 10 Jun 2009 08:09:14 -0500
-Message-ID: <20090610130914.GA6515@sgi.com>
+From: Stefan Lankes <lankes@lfbs.rwth-aachen.de>
+Subject: RE: [RFC PATCH 0/4]: affinity-on-next-touch
+Date: Thu, 11 Jun 2009 20:45:29 +0200
+Message-ID: <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de>
+References: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de>
+ <87zldjn597.fsf@basil.nowhere.org>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
+In-reply-to: <87zldjn597.fsf@basil.nowhere.org>
+Content-language: de
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: 'Andi Kleen' <andi@firstfloor.org>
+Cc: linux-kernel@vger.kernel.org, Lee.Schermerhorn@hp.com, linux-numa@vger.kernel.org, Boris Bierbaum <boris@lfbs.rwth-aachen.de>, 'Brice Goglin' <Brice.Goglin@inria.fr>
+
+> Your patches seem to have a lot of overlap with
+> Lee Schermerhorn's old migrate memory on cpu migration patches.
+> I don't know the status of those.
+
+I analyze Lee Schermerhorn's migrate memory on cpu migration patches
+(http://free.linux.hp.com/~lts/Patches/PageMigration/). I think that Lee
+Schermerhorn add similar functionalities to the kernel. He called the
+"affinity-on-next-touch" functionality "migrate_on_fault" and uses in his
+patches the normal NUMA memory policies. Therefore, his solution fits better
+to the Linux kernel. I tested his patches with our test applications and got
+nearly the same performance results. 
+
+I found only patches for the kernel 2.6.25-rc2-mm1. Does someone develop
+these patches further?
+
+Stefan
 
 
-The current version of libnuma and numactl is now released as 2.0.3
 
-  ftp://oss.sgi.com/www/projects/libnuma/download/numactl-2.0.3.tar.gz
-
-Thanks to the many contributors of fixes and enhancements to this release.
-At risk of forgetting some, they include:
-Amit Arora
-Arnd Bergmann
-Bill Buros
-Mike Frysinger
-Brice Goglin
-Daniel Gollub
-Frederik Himpe
-Andi Kleen
-Kornilios Kourtis
-Lee Schermerhorn
-Bernhard Walle
-
--Cliff
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651) 683-3824
