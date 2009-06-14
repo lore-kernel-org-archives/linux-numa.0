@@ -1,38 +1,45 @@
 From: "Max Laier" <max@laiers.net>
-Subject: Re: alloc_pages_node(... GFP_KERNEL | GFP_THISNODE ...) fails
-Date: Sun, 14 Jun 2009 06:50:54 +0200
-Message-ID: <75b2d8bf69bbf12e0f6a1f7281d2f170.squirrel@mlaier.homeunix.org>
-References: <200905290230.16306.max@laiers.net>
-    <f568093c0905281743i63e1a24ak681df87bc83826ce@mail.gmail.com>
-    <alpine.DEB.1.10.0905282043390.32466@gentwo.org>
-    <200905290309.33194.max@laiers.net>
-    <alpine.DEB.1.10.0905290951340.17436@gentwo.org>
-    <20090529150157.GT1065@one.firstfloor.org>
-    <77c923d17135ad7a3be01d4661b51210.squirrel@mlaier.homeunix.org>
-    <20090529163634.GW1065@one.firstfloor.org>
-    <2a296336ee03c651417d1abadebf951c.squirrel@mlaier.homeunix.org>
-    <20090529182649.GZ1065@one.firstfloor.org>
-    <25152b734413b689c1062d16d1b3356b.squirrel@mlaier.homeunix.org>
-    <alpine.DEB.2.00.0906021549450.8366@chino.kir.corp.google.com>
-    <alpine.DEB.1.10.0906031003450.15621@gentwo.org>
-    <alpine.DEB.2.00.0906031119570.3366@chino.kir.corp.google.com>
+Subject: [PATCH] (theoretical) leak in do_mbind()
+Date: Sun, 14 Jun 2009 19:40:33 +0200
+Message-ID: <c9bd1e7be043e6764ef3c1a342bfd2bc.squirrel@mlaier.homeunix.org>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <alpine.DEB.2.00.0906031119570.3366@chino.kir.corp.google.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: David Rientjes <rientjes@google.com>
-Cc: Christoph Lameter <cl@linux-foundation.org>, Andi Kleen <andi@firstfloor.org>, linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-Hi,
+Currently migrate_prep() can't return an error, but if it ever does we
+should free the newly created policy again.  Trivial patch, really.
 
-thank you for the comments.  The vmstat counters finaly put me on the
-right track and I owe you all (Andi in particular) a big apology - the bug
-was all mine after all.  The NUMA framework is working as expected - no
-matter if in fake mode or not.  Sorry for the confusion and thank you for
-your patience.
+In case my webmail trashes the patch:
+http://mlaier.homeunix.org/~mlaier/mbind_leaklet.diff
+
+Author: Max Laier <max@laiers.net>
+Date:   Sun Jun 14 07:35:57 2009 +0200
+
+    Plug a small leak in mbind in case migrate_prep() fails.
+
+diff --git a/mm/mempolicy.c b/mm/mempolicy.c
+index 3eb4a6f..7169059 100644
+--- a/mm/mempolicy.c
++++ b/mm/mempolicy.c
+@@ -975,8 +975,10 @@ static long do_mbind(unsigned long start, unsigned
+long len,
+ 	if (flags & (MPOL_MF_MOVE | MPOL_MF_MOVE_ALL)) {
+
+ 		err = migrate_prep();
+-		if (err)
++		if (err) {
++			mpol_put(new);
+ 			return err;
++		}
+ 	}
+ 	down_write(&mm->mmap_sem);
+ 	vma = check_range(mm, start, end, nmask,
+
+
 
 -- 
 /"\  Best regards,                      | mlaier@freebsd.org
