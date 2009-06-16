@@ -1,66 +1,59 @@
 From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: RE: [RFC PATCH 0/4]: affinity-on-next-touch
-Date: Mon, 15 Jun 2009 22:21:33 -0400
-Message-ID: <1245118893.6724.27.camel@lts-notebook>
+Subject: Re: [RFC PATCH 0/4]: affinity-on-next-touch
+Date: Mon, 15 Jun 2009 22:25:32 -0400
+Message-ID: <1245119132.6724.32.camel@lts-notebook>
 References: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de>
 	 <87zldjn597.fsf@basil.nowhere.org>
 	 <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de>
+	 <20090612103251.GJ25568@one.firstfloor.org>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de>
+In-Reply-To: <20090612103251.GJ25568@one.firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Stefan Lankes <lankes@lfbs.rwth-aachen.de>
-Cc: 'Andi Kleen' <andi@firstfloor.org>, linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Boris Bierbaum <boris@lfbs.rwth-aachen.de>, 'Brice Goglin' <Brice.Goglin@inria.fr>
+To: Andi Kleen <andi@firstfloor.org>
+Cc: Stefan Lankes <lankes@lfbs.rwth-aachen.de>, linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Boris Bierbaum <boris@lfbs.rwth-aachen.de>, 'Brice Goglin' <Brice.Goglin@inria.fr>
 
-On Thu, 2009-06-11 at 20:45 +0200, Stefan Lankes wrote:
-> > Your patches seem to have a lot of overlap with
-> > Lee Schermerhorn's old migrate memory on cpu migration patches.
-> > I don't know the status of those.
+On Fri, 2009-06-12 at 12:32 +0200, Andi Kleen wrote:
+> On Thu, Jun 11, 2009 at 08:45:29PM +0200, Stefan Lankes wrote:
+> > > Your patches seem to have a lot of overlap with
+> > > Lee Schermerhorn's old migrate memory on cpu migration patches.
+> > > I don't know the status of those.
+> > 
+> > I analyze Lee Schermerhorn's migrate memory on cpu migration patches
+> > (http://free.linux.hp.com/~lts/Patches/PageMigration/). I think that Lee
+> > Schermerhorn add similar functionalities to the kernel. He called the
+> > "affinity-on-next-touch" functionality "migrate_on_fault" and uses in his
+> > patches the normal NUMA memory policies. Therefore, his solution fits better
+> > to the Linux kernel. I tested his patches with our test applications and got
+> > nearly the same performance results. 
 > 
-> I analyze Lee Schermerhorn's migrate memory on cpu migration patches
-> (http://free.linux.hp.com/~lts/Patches/PageMigration/). I think that Lee
-> Schermerhorn add similar functionalities to the kernel. He called the
-> "affinity-on-next-touch" functionality "migrate_on_fault" and uses in his
-> patches the normal NUMA memory policies. Therefore, his solution fits better
-> to the Linux kernel. I tested his patches with our test applications and got
-> nearly the same performance results. 
+> That's great to know.
 > 
-> I found only patches for the kernel 2.6.25-rc2-mm1. Does someone develop
-> these patches further?
+> I didn't think he had a per process setting though, did he?
 
-Sorry for the delay.  I was offline for a long weekend. 
+Hi, Andi.
 
-Regarding the patches:  I was rebasing them every few mmotm releases
-until I ran into trouble with the memory controller handling of page
-migration conflicting with migrating in the fault path and haven't had
-time to investigate a solution.
+My patches don't have per process enablement.  Rather, I chose to use
+per cpuset enablement.  I view cpusets as sort of "numa control groups"
+and thought this was an appropriate level at which to control this sort
+of behavior--analogous to memory_spread_{page|slab}.  That probably
+needs to be discussed more widely, tho'.
 
-Here's the problem I have:
+> 
+> > I found only patches for the kernel 2.6.25-rc2-mm1. Does someone develop
+> > these patches further?
+> 
+> Not to much knowledge. Maybe Lee will pick them up again now that there
+> are more use cases.
+> 
+> If he doesn't have time maybe you could update them?
 
-when migrating a page with memory controller configured, the migration
-code [mem_cgroup_prepare_migration()] tentatively charges the page
-against the control group.  Then, when migration completes, it calls
-mem_cgroup_end_migration() to commit [or cancel?] the charge.  Migration
-on fault operates on an anon page in the page cache that has zero pte
-references [page_mapcount(page) == 0] in do_swap_page().  do_swap_page()
-does a mem_cgroup_try_charge_swapin() that also tentatively charges the
-page.  I don't try to migrate the page unless this succeeds.  No sense
-in doing all that work if the cgroup can't afford the page.
+As I mentioned earlier, I need to sort out the interaction with the
+memory controller.  It was changing too fast for me to keep up in the
+time I could devote to it.
 
-But, this ends up with nested "tentative charges" against the page when
-I call down into the migration code via migrate_misplaced_page() and I
-was having problems getting the ref counting correct.   It would bug out
-under load.
-
-What I want to do is see if the page migration code can "atomically
-transfer" the page charge [including any tentative charge from
-do_swap_page()] down in migrate_page_copy(), the way all other page
-state is copied.  Haven't had time to see whether this is feasible.
-
-Regards,
 Lee
- 
 
