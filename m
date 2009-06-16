@@ -1,48 +1,66 @@
-From: "Max Laier" <max@laiers.net>
-Subject: [PATCH] (theoretical) leak in do_mbind()
-Date: Sun, 14 Jun 2009 19:40:33 +0200
-Message-ID: <c9bd1e7be043e6764ef3c1a342bfd2bc.squirrel@mlaier.homeunix.org>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: RE: [RFC PATCH 0/4]: affinity-on-next-touch
+Date: Mon, 15 Jun 2009 22:21:33 -0400
+Message-ID: <1245118893.6724.27.camel@lts-notebook>
+References: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de>
+	 <87zldjn597.fsf@basil.nowhere.org>
+	 <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7BIT
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: linux-numa@vger.kernel.org
+To: Stefan Lankes <lankes@lfbs.rwth-aachen.de>
+Cc: 'Andi Kleen' <andi@firstfloor.org>, linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Boris Bierbaum <boris@lfbs.rwth-aachen.de>, 'Brice Goglin' <Brice.Goglin@inria.fr>
 
-Currently migrate_prep() can't return an error, but if it ever does we
-should free the newly created policy again.  Trivial patch, really.
+On Thu, 2009-06-11 at 20:45 +0200, Stefan Lankes wrote:
+> > Your patches seem to have a lot of overlap with
+> > Lee Schermerhorn's old migrate memory on cpu migration patches.
+> > I don't know the status of those.
+> 
+> I analyze Lee Schermerhorn's migrate memory on cpu migration patches
+> (http://free.linux.hp.com/~lts/Patches/PageMigration/). I think that Lee
+> Schermerhorn add similar functionalities to the kernel. He called the
+> "affinity-on-next-touch" functionality "migrate_on_fault" and uses in his
+> patches the normal NUMA memory policies. Therefore, his solution fits better
+> to the Linux kernel. I tested his patches with our test applications and got
+> nearly the same performance results. 
+> 
+> I found only patches for the kernel 2.6.25-rc2-mm1. Does someone develop
+> these patches further?
 
-In case my webmail trashes the patch:
-http://mlaier.homeunix.org/~mlaier/mbind_leaklet.diff
+Sorry for the delay.  I was offline for a long weekend. 
 
-Author: Max Laier <max@laiers.net>
-Date:   Sun Jun 14 07:35:57 2009 +0200
+Regarding the patches:  I was rebasing them every few mmotm releases
+until I ran into trouble with the memory controller handling of page
+migration conflicting with migrating in the fault path and haven't had
+time to investigate a solution.
 
-    Plug a small leak in mbind in case migrate_prep() fails.
+Here's the problem I have:
 
-diff --git a/mm/mempolicy.c b/mm/mempolicy.c
-index 3eb4a6f..7169059 100644
---- a/mm/mempolicy.c
-+++ b/mm/mempolicy.c
-@@ -975,8 +975,10 @@ static long do_mbind(unsigned long start, unsigned
-long len,
- 	if (flags & (MPOL_MF_MOVE | MPOL_MF_MOVE_ALL)) {
+when migrating a page with memory controller configured, the migration
+code [mem_cgroup_prepare_migration()] tentatively charges the page
+against the control group.  Then, when migration completes, it calls
+mem_cgroup_end_migration() to commit [or cancel?] the charge.  Migration
+on fault operates on an anon page in the page cache that has zero pte
+references [page_mapcount(page) == 0] in do_swap_page().  do_swap_page()
+does a mem_cgroup_try_charge_swapin() that also tentatively charges the
+page.  I don't try to migrate the page unless this succeeds.  No sense
+in doing all that work if the cgroup can't afford the page.
 
- 		err = migrate_prep();
--		if (err)
-+		if (err) {
-+			mpol_put(new);
- 			return err;
-+		}
- 	}
- 	down_write(&mm->mmap_sem);
- 	vma = check_range(mm, start, end, nmask,
+But, this ends up with nested "tentative charges" against the page when
+I call down into the migration code via migrate_misplaced_page() and I
+was having problems getting the ref counting correct.   It would bug out
+under load.
 
+What I want to do is see if the page migration code can "atomically
+transfer" the page charge [including any tentative charge from
+do_swap_page()] down in migrate_page_copy(), the way all other page
+state is copied.  Haven't had time to see whether this is feasible.
 
+Regards,
+Lee
+ 
 
--- 
-/"\  Best regards,                      | mlaier@freebsd.org
-\ /  Max Laier                          | ICQ #67774661
- X   http://pf4freebsd.love2party.net/  | mlaier@EFnet
-/ \  ASCII Ribbon Campaign              | Against HTML Mail and News
