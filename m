@@ -1,55 +1,53 @@
-From: Brice Goglin <Brice.Goglin@inria.fr>
-Subject: Re: [RFC PATCH 0/4]: affinity-on-next-touch
-Date: Mon, 22 Jun 2009 22:34:56 +0200
-Message-ID: <4A3FEAF0.2060301@inria.fr>
-References: <000c01c9d212$4c244720$e46cd560$@rwth-aachen.de> <87zldjn597.fsf@basil.nowhere.org> <000001c9eac4$cb8b6690$62a233b0$@rwth-aachen.de> <20090612103251.GJ25568@one.firstfloor.org> <004001c9eb53$71991300$54cb3900$@rwth-aachen.de> <1245119977.6724.40.camel@lts-notebook> <003001c9ee8a$97e5b100$c7b11300$@rwth-aachen.de> <1245164395.15138.40.camel@lts-notebook> <000501c9ef1f$930fa330$b92ee990$@rwth-aachen.de> <1245299856.6431.30.camel@lts-notebook> <4A3F7A49.6070805@inria.fr> <1245680649.7799.54.camel@lts-notebook> <4A3FA326.8030802@inria.fr> <1245689724.7799.124.camel@lts-notebook> <4A3FBA11.8030304@inria.fr> <4A3FC68A.2030104@lfbs.rwth-aachen.de> <4A3FD721.3050606@inria.fr> <4A3FE689.8090603@lfbs.rwth-aachen.de>
-Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+From: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Subject: [PATCH 0/3] hugetlb: V2 constrain allocation/free based on task mempolicy
+Date: Wed, 08 Jul 2009 15:24:30 -0400
+Message-ID: <20090708192430.20687.30157.sendpatchset@lts-notebook>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <4A3FE689.8090603@lfbs.rwth-aachen.de>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-To: Stefan Lankes <lankes@lfbs.rwth-aachen.de>
-Cc: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, 'Andi Kleen' <andi@firstfloor.org>, linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Boris Bierbaum <boris@lfbs.RWTH-Aachen.DE>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>, Balbir Singh <balbir@linux.vnet.ibm.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>
+Content-Transfer-Encoding: 7bit
+To: linux-mm@kvack.org, linux-numa@vger.kernel.org
+Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-Stefan Lankes wrote:
-> By the way, do you also add Lee's "shared policy" patches? These
-> patches add MPOL_MF_SHARED, which is specified as 3. Afterwards, you
-> have to define MPOL_MF_LAZY as 4.
+PATCH 0/3 hugetlb: constrain allocation/free based on task mempolicy
 
-Yes, I applied shared-policy-* since migrate-on-fault doesn't apply
-without them :)
+Against:  25jun09 mmotm atop the "hugetlb:  balance freeing..."
+series
 
-But I have the following in include/linux/mempolicy.h after applying all
-patches:
-#define MPOL_MF_LAZY     (1<<3) /* Modifies '_MOVE:  lazy migrate on
-fault */
-#define MPOL_F_SHARED  (1 << 0) /* identify shared policies */
-Where did you get your F_SHARED=3 and MF_LAZY=4?
+This is V2 of a series of patches to constrain the allocation and
+freeing of persistent huge pages using the task NUMA mempolicy of
+the task modifying "nr_hugepages".  This series is based on Mel
+Gorman's suggestion to use task mempolicy.
 
-> I got following performance results with MPOL_NOOP:
->
-> # Nb_pages      Cost(ns)
-> 32768   50431375
-> 65536   101970000
-> 131072  216200500
-> 262144  511706000
+V2 addresses review comments from Mel Gorman and Andrew Morton.
+See the patch description of patch 2/3.
 
-Is there any migration here? Don't you just have unmap and fault without
-migration? In my test program, the initialization does MPOL_BIND. So the
-following MPOL_NOOP should just do nothing since the page is already
-correctly placed with regard to the previous MPOL_BIND. I feel like 2us
-per page looks too low for a migration and it's also very high for just
-unmap and fault-in.
+I have some concerns about a subtle change in behavior [see patch
+2/3 and the updated documentation] and the fact that
+this mechanism ignores some of the semantics of the mempolicy
+mode [again, see the doc].   However, this method seems to work
+fairly well.  And, IMO, the resulting code doesn't look all that
+bad.
 
-> I got following performance results with MPOL_PREFERRED:
->
-> # Nb_pages      Cost(ns)
-> 32768   141738000
+A couple of limitations in this version:
 
-That's about 60% faster than on my machine (quad-barcelona 8347HE
-1.9GHz). What machine are you running on?
+1) I haven't implemented a boot time parameter to constrain the
+   boot time allocation of huge pages.  This can be added if
+   anyone feels strongly that it is required.
 
-Brice
-
+2) I have not implemented a per node nr_overcommit_hugepages as
+   David Rientjes and I discussed earlier.  Again, this can be
+   added and specific nodes can be addressed using the mempolicy
+   as this series does for allocation and free.  However, after
+   some experience with the libhugetlbfs test suite, specifically
+   attempting to run the test suite constrained by mempolicy and
+   a cpuset, I'm thinking that per node overcommit limits might
+   not be such a good idea.  This would require an application
+   [or the library] to sum the per node limits over the allowed
+   nodes and possibly compare to global limits to determine the
+   available resources.  Per cpuset limits might work better.
+   This are requires more investigation, but this patch series
+   doesn't seem to make things worse than they already are in
+   this regard.
