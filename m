@@ -1,56 +1,57 @@
-From: "Rob van de Voort" <rob.van.der.voort@Prodrive.nl>
-Subject: PCIe dma-able memory location in physical memory for Intel Nehalem + Tylersburg architecture
-Date: Fri, 10 Jul 2009 09:56:29 +0200
-Message-ID: <4CD35CD1F8085945B597F80EEC894213030C20F9@exc01.bk.prodrive.nl>
+From: Andi Kleen <andi@firstfloor.org>
+Subject: Re: PCIe dma-able memory location in physical memory for Intel
+	Nehalem + Tylersburg architecture
+Date: Fri, 10 Jul 2009 11:45:26 +0200
+Message-ID: <20090710094526.GA316@basil.fritz.box>
+References: <4CD35CD1F8085945B597F80EEC894213030C20F9@exc01.bk.prodrive.nl>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 8BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-class: urn:content-classes:message
+Content-Disposition: inline
+In-Reply-To: <4CD35CD1F8085945B597F80EEC894213030C20F9@exc01.bk.prodrive.nl>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: linux-numa@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: Rob van de Voort <rob.van.der.voort@Prodrive.nl>
+Cc: linux-numa@vger.kernel.org
 
+On Fri, Jul 10, 2009 at 09:56:29AM +0200, Rob van de Voort wrote:
+> 
+> Hello,
+> 
+> I have the following question regarding the (re-)allocation of dma-able
+> memory for a PCIe device. I wish to know on which CPU / Memory
+> controller the dma-able memory will be allocated. 
 
-Hello,
+There are several kinds of dma-able memory.
 
-I have the following question regarding the (re-)allocation of dma-able
-memory for a PCIe device. I wish to know on which CPU / Memory
-controller the dma-able memory will be allocated. In addition i would
-like to know how i can control this allocation process, or how to
-reroute it to another CPU / Memory controller.
+Coherent/consistent memory (pci_alloc_consistent, dma_alloc_coherent)
+This is usually allocated on the node where the device is connected to,
+if the platform reports it correctly using ACPI and there is enough
+memory available on that node.  In some kernels there were bugs with this.
 
-The system i use contains two Nehalem processors connected via intel QPI
-bus. Both processors have 3GB of DDR3 RAM in their memory banks. The
-PCIe bus is controlled by a tylersburg io hub which is also connected to
-the intel QPI bus
+All other memory, later mapped with pci_map_*/dma_map_*: This 
+is allocated according to the current numa memory policy, unless
+you override it (alloc_pages_node etc.)
 
-The system runs a 64bit linux kernel. Furthermore a PCIe device which
-can only use 32 bit addressing is connected to the PCIe bus. I want to
-allocate dma-able memory for this device using a driver, i know how to
-do this. For maximal performance i would like to control the allocation
-of dma-able memory, in particular the allocation to a certain CPU /
-memory controller. The tylersburg IO hub has an influence on this
-allocation but can i influence this.
+> The system runs a 64bit linux kernel. Furthermore a PCIe device which
+> can only use 32 bit addressing is connected to the PCIe bus. I want to
 
-So my questions are:
--1- How can i know were our dma-able memory is allocated in physical
-memory?
--2- How can i control / redirect this allocation to a certain memory
-controller / CPU?
+GFP_DMA32 allocations are typically only on the first node, unless
+your first node has less than 3GB of memory or so.
 
-Thanks for any reply,
+The only thing you can do for 4GB limited allocation devices is to
+enable VT-d and allocate it elsewhere (alloc_pages_node et.al.)
+and then let it be remapped by pci_map*/dma_map* into the first
+4GB.
 
-Rob van de Voort
+> P.S  I'd be grateful if people could point me in the direction of
+> resources I could read. Thus far I have gone over the PCI / DMA
 
-P.S  I'd be grateful if people could point me in the direction of
-resources I could read. Thus far I have gone over the PCI / DMA
-documentation in the kernel, and a couple of articles on lwn. 
-If this is the wrong mailing list for this type of question i hope you
-can redirect me to the correct one.
+http://halobates.de/numaapi3.pdf has a general overview of NUMA
+policy, although from the user space perspective.
 
-Disclaimer: The information contained in this email, including any attachments is 
-confidential and is for the sole use of the intended recipient(s). Any unauthorized 
-review, use, disclosure or distribution is prohibited. If you are not the intended 
-recipient, please notify the sender immediately by replying to this message and 
-destroy all copies of this message and any attachments.
+-Andi
+
+-- 
+ak@linux.intel.com -- Speaking for myself only.
