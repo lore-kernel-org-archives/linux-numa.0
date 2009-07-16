@@ -1,57 +1,70 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: PCIe dma-able memory location in physical memory for Intel
-	Nehalem + Tylersburg architecture
-Date: Fri, 10 Jul 2009 11:45:26 +0200
-Message-ID: <20090710094526.GA316@basil.fritz.box>
-References: <4CD35CD1F8085945B597F80EEC894213030C20F9@exc01.bk.prodrive.nl>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: [PATCH] hugetlb:  restore interleaving of bootmem huge pages
+Date: Thu, 16 Jul 2009 10:31:02 -0400
+Message-ID: <1247754662.4382.51.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <4CD35CD1F8085945B597F80EEC894213030C20F9@exc01.bk.prodrive.nl>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Rob van de Voort <rob.van.der.voort@Prodrive.nl>
-Cc: linux-numa@vger.kernel.org
+To: Andrew Morton <akpm@linux-foundation.org>
+Cc: linux-mm <linux-mm@kvack.org>, Mel Gorman <mel@csn.ul.ie>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Eric Whitney <eric.whitney@hp.com>, linux-numa <linux-numa@vger.kernel.org>
 
-On Fri, Jul 10, 2009 at 09:56:29AM +0200, Rob van de Voort wrote:
-> 
-> Hello,
-> 
-> I have the following question regarding the (re-)allocation of dma-able
-> memory for a PCIe device. I wish to know on which CPU / Memory
-> controller the dma-able memory will be allocated. 
+PATCH restore interleaving of bootmem huge pages
 
-There are several kinds of dma-able memory.
+Against: 2.6.31-rc1-mmotm-090625-1549
+atop the "hugetlb-balance-freeing-of-huge-pages-across-node" series
 
-Coherent/consistent memory (pci_alloc_consistent, dma_alloc_coherent)
-This is usually allocated on the node where the device is connected to,
-if the platform reports it correctly using ACPI and there is enough
-memory available on that node.  In some kernels there were bugs with this.
+I noticed that alloc_bootmem_huge_page() will only advance to the
+next node on failure to allocate a huge page, potentially filling 
+nodes with huge-pages.  I asked about this on linux-mm and linux-numa,
+cc'ing the usual huge page suspects.
 
-All other memory, later mapped with pci_map_*/dma_map_*: This 
-is allocated according to the current numa memory policy, unless
-you override it (alloc_pages_node etc.)
+Mel Gorman responded:
 
-> The system runs a 64bit linux kernel. Furthermore a PCIe device which
-> can only use 32 bit addressing is connected to the PCIe bus. I want to
+	I strongly suspect that the same node being used until allocation
+	failure instead of round-robin is an oversight and not deliberate
+	at all. It appears to be a side-effect of a fix made way back in
+	commit 63b4613c3f0d4b724ba259dc6c201bb68b884e1a ["hugetlb: fix
+	hugepage allocation with memoryless nodes"]. Prior to that patch
+	it looked like allocations would always round-robin even when
+	allocation was successful.
 
-GFP_DMA32 allocations are typically only on the first node, unless
-your first node has less than 3GB of memory or so.
+This patch--factored out of my "hugetlb mempolicy" series--moves the
+advance of the hstate next node from which to allocate up before the
+test for success of the attempted allocation.
 
-The only thing you can do for 4GB limited allocation devices is to
-enable VT-d and allocate it elsewhere (alloc_pages_node et.al.)
-and then let it be remapped by pci_map*/dma_map* into the first
-4GB.
+Note that alloc_bootmem_huge_page() is only used for order > MAX_ORDER
+huge pages.
 
-> P.S  I'd be grateful if people could point me in the direction of
-> resources I could read. Thus far I have gone over the PCI / DMA
+I'll post a separate patch for mainline/stable, as the above mentioned
+"balance freeing" series renamed the next node to alloc function.
 
-http://halobates.de/numaapi3.pdf has a general overview of NUMA
-policy, although from the user space perspective.
+Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
--Andi
+ mm/hugetlb.c |    2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
 
--- 
-ak@linux.intel.com -- Speaking for myself only.
+Index: linux-2.6.31-rc1-mmotm-090625-1549/mm/hugetlb.c
+===================================================================
+--- linux-2.6.31-rc1-mmotm-090625-1549.orig/mm/hugetlb.c	2009-07-13 09:05:22.000000000 -0400
++++ linux-2.6.31-rc1-mmotm-090625-1549/mm/hugetlb.c	2009-07-13 09:06:22.000000000 -0400
+@@ -1030,6 +1030,7 @@ int __weak alloc_bootmem_huge_page(struc
+ 				NODE_DATA(h->next_nid_to_alloc),
+ 				huge_page_size(h), huge_page_size(h), 0);
+ 
++		hstate_next_node_to_alloc(h);
+ 		if (addr) {
+ 			/*
+ 			 * Use the beginning of the huge page to store the
+@@ -1039,7 +1040,6 @@ int __weak alloc_bootmem_huge_page(struc
+ 			m = addr;
+ 			goto found;
+ 		}
+-		hstate_next_node_to_alloc(h);
+ 		nr_nodes--;
+ 	}
+ 	return 0;
+
+
