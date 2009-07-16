@@ -1,7 +1,7 @@
-From: Mel Gorman <mel@csn.ul.ie>
+From: Andy Whitcroft <apw@canonical.com>
 Subject: Re: [PATCH] hugetlb:  restore interleaving of bootmem huge pages
-Date: Thu, 16 Jul 2009 15:51:21 +0100
-Message-ID: <20090716145121.GD22499@csn.ul.ie>
+Date: Thu, 16 Jul 2009 18:31:58 +0100
+Message-ID: <20090716173158.GB9507@shadowen.org>
 References: <1247754662.4382.51.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
@@ -12,7 +12,7 @@ List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
 To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: Andrew Morton <akpm@linux-foundation.org>, linux-mm <linux-mm@kvack.org>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Eric Whitney <eric.whitney@hp.com>, linux-numa <linux-numa@vger.kernel.org>
+Cc: Andrew Morton <akpm@linux-foundation.org>, linux-mm <linux-mm@kvack.org>, Mel Gorman <mel@csn.ul.ie>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Eric Whitney <eric.whitney@hp.com>, linux-numa <linux-numa@vger.kernel.org>
 
 On Thu, Jul 16, 2009 at 10:31:02AM -0400, Lee Schermerhorn wrote:
 > PATCH restore interleaving of bootmem huge pages
@@ -47,7 +47,16 @@ On Thu, Jul 16, 2009 at 10:31:02AM -0400, Lee Schermerhorn wrote:
 > 
 > Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
-Reviewed-by: Mel Gorman <mel@csn.ul.ie>
+It looks like this behaviour was in the original implementation to my eye.
+It does indeed seem to prefer taking all it can from one node before moving
+on to the next.  Your change seems reasonable to my eye though it may be
+worth asking Andi if it was intended.  The intent of this change seems
+to bring the behaviour into line with that of alloc_fresh_huge_page()
+used for orders less than MAX_ORDER.
+
+Reviewed-by: Andy Whitcroft <apw@canonical.com>
+
+-apw
 
 > 
 >  mm/hugetlb.c |    2 +-
@@ -75,8 +84,3 @@ Reviewed-by: Mel Gorman <mel@csn.ul.ie>
 >  	return 0;
 > 
 > 
-
--- 
-Mel Gorman
-Part-time Phd Student                          Linux Technology Center
-University of Limerick                         IBM Dublin Software Lab
