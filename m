@@ -1,129 +1,150 @@
-From: Mel Gorman <mel@csn.ul.ie>
-Subject: Re: [PATCH 0/4] hugetlb: V3 constrain allocation/free based on
-	task mempolicy
-Date: Thu, 30 Jul 2009 15:15:51 +0100
-Message-ID: <20090730141551.GE4831@csn.ul.ie>
-References: <20090729175450.23681.75547.sendpatchset@localhost.localdomain> <20090730111813.GD4831@csn.ul.ie> <1248962834.20436.120.camel@useless.americas.hpqcorp.net>
+From: David Rientjes <rientjes@google.com>
+Subject: Re: [PATCH 4/4] hugetlb: add per node hstate attributes
+Date: Thu, 30 Jul 2009 12:39:09 -0700
+Message-ID: <9ec263480907301239i4f6a6973m494f4b44770660dc@mail.gmail.com>
+References: <20090729181139.23716.85986.sendpatchset@localhost.localdomain>
+	 <20090729181205.23716.25002.sendpatchset@localhost.localdomain>
 Mime-Version: 1.0
+Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <1248962834.20436.120.camel@useless.americas.hpqcorp.net>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1248982754; bh=Wnro1tG92SSgSHl8kTfeBtzh9Ic=;
+	h=DomainKey-Signature:MIME-Version:In-Reply-To:References:Date:
+	 Message-ID:Subject:From:To:Cc:Content-Type:
+	 Content-Transfer-Encoding:X-System-Of-Record; b=aLCkk+hute/SH++Nev
+	KSQkXImbXjG4DGjtXy2LYCFxRVhYPSm75e5QPcgHvDGrPCKDbcs1q8KEEbnKUDFAqrV
+	Q==
+In-Reply-To: <20090729181205.23716.25002.sendpatchset@localhost.localdomain>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Nishanth Aravamudan <nacc@us.ibm.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+Content-Type: text/plain; charset="utf-8"
+To: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Greg KH <gregkh@suse.de>, Nishanth Aravamudan <nacc@us.ibm.com>, andi@firstfloor.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Thu, Jul 30, 2009 at 10:07:14AM -0400, Lee Schermerhorn wrote:
-> On Thu, 2009-07-30 at 12:18 +0100, Mel Gorman wrote:
-> > On Wed, Jul 29, 2009 at 01:54:50PM -0400, Lee Schermerhorn wrote:
-> > > PATCH 0/4 hugetlb: constrain allocation/free based on task mempolicy
-> > > 
-> > > I'm sending these out again, slightly revised, for comparison
-> > > with a 3rd alternative for controlling where persistent huge
-> > > pages are allocated which I'll send out as a separate series.
-> > > 
-> > > Against:  2.6.31-rc3-mmotm-090716-1432
-> > > atop previously submitted "alloc_bootmem_huge_pages() fix"
-> > > [http://marc.info/?l=linux-mm&m=124775468226290&w=4]
-> > > 
-> > > This is V3 of a series of patches to constrain the allocation and
-> > > freeing of persistent huge pages using the task NUMA mempolicy of
-> > > the task modifying "nr_hugepages".  This series is based on Mel
-> > > Gorman's suggestion to use task mempolicy.  One of the benefits
-> > > of this method is that it does not *require* modification to
-> > > hugeadm(8) to use this feature.
-> > > 
-> > > V3 factors the "rework" of the hstate_next_node_to_{alloc|free}
-> > > functions out of the patch to derive huge pages nodes_allowed
-> > > from mempolicy, and moves it before the patch to add nodemasks
-> > > to the alloc/free functions.  See patch patch 1/4.
-> > > 
-> > > A couple of limitations [still] in this version:
-> > > 
-> > > 1) I haven't implemented a boot time parameter to constrain the
-> > >    boot time allocation of huge pages.  This can be added if
-> > >    anyone feels strongly that it is required.
-> > > 
-> > > 2) I have not implemented a per node nr_overcommit_hugepages as
-> > >    David Rientjes and I discussed earlier.  Again, this can be
-> > >    added and specific nodes can be addressed using the mempolicy
-> > >    as this series does for allocation and free.  However, after
-> > >    some experience with the libhugetlbfs test suite, specifically
-> > >    attempting to run the test suite constrained by mempolicy and
-> > >    a cpuset, I'm thinking that per node overcommit limits might
-> > >    not be such a good idea.  This would require an application
-> > >    [or the library] to sum the per node limits over the allowed
-> > >    nodes and possibly compare to global limits to determine the
-> > >    available resources.  Per cpuset limits might work better.
-> > >    This are requires more investigation, but this patch series
-> > >    doesn't seem to make things worse than they already are in
-> > >    this regard.
-> > > 
-> > 
-> > There needs to be a third limitation listed here and preferably added as a
-> > note in the documentation or better yet, warned about explicitly at runtime.
-> > 
-> > 3) hugetlb reservations are not mempolicy aware. If an application runs
-> >    that only has access to a subset of nodes with hugepages, it may encounter
-> >    stability problems as mmap() will return success and potentially fail a
-> >    page fault later
-> > 
-> > I'm ok with that for the moment but it'll be something that eventually
-> > needs to be addressed. However, I don't consider it a prequisite for
-> > this patchset because there is obvious utility for administrators that
-> > want to run a limited number of hugepage applications all on the same
-> > node that would be covered by this patch.
-> 
-> Mel:
-> 
-> That's not exactly a limitation with this series.  The fact that hugetlb
-> reservations are not mempolicy aware will bite you independent of this
-> patch series.  I think we want reservations to be independent of
-> mempolicy, because unless the application is restricted to a single
-> node, we don't know from which node it will attempt to allocate a huge
-> page at fault time.  As I recall, one of the purposes of reservations
-> was to guarantee successful allocation at fault time when we removed the
-> allocation at mmap/attach time.   Since we don't know from which of the
-> allowed nodes a task will attempt to allocate at fault time, it's
-> difficult to charge a reserve against any given node.  This will
-> continue to be a problem unless we have sufficient capacity in the
-> allowed nodes to satisfy the reserve count. 
+On Wed, Jul 29, 2009 at 11:12 AM, Lee
+Schermerhorn<lee.schermerhorn@hp.com> wrote:
+> PATCH/RFC 4/4 hugetlb: =C2=A0register per node hugepages attributes
+>
+> Against: 2.6.31-rc3-mmotm-090716-1432
+> atop the previously posted alloc_bootmem_hugepages fix.
+> [http://marc.info/?l=3Dlinux-mm&m=3D124775468226290&w=3D4]
+>
+> This patch adds the per huge page size control/query attributes
+> to the per node sysdevs:
+>
+> /sys/devices/system/node/node<ID>/hugepages/hugepages-<size>/
+> =C2=A0 =C2=A0 =C2=A0 =C2=A0nr_hugepages =C2=A0 =C2=A0 =C2=A0 - r/w
+> =C2=A0 =C2=A0 =C2=A0 =C2=A0free_huge_pages =C2=A0 =C2=A0- r/o
+> =C2=A0 =C2=A0 =C2=A0 =C2=A0surplus_huge_pages - r/o
+>
+> The patch attempts to re-use/share as much of the existing
+> global hstate attribute initialization and handling as possible.
+> Throughout, a node id < 0 indicates global hstate parameters.
+>
+> Note: =C2=A0computation of "min_count" in set_max_huge_pages() for a
+> specified node needs careful review.
+>
+> Issue: =C2=A0dependency of base driver [node] dependency on hugetlbfs=
+ module.
+> We want to keep all of the hstate attribute registration and handling
+> in the hugetlb module. =C2=A0However, we need to call into this code =
+to
+> register the per node hstate attributes on node hot plug.
+>
+> With this patch:
+>
+> (me):ls /sys/devices/system/node/node0/hugepages/hugepages-2048kB
+> ./ =C2=A0../ =C2=A0free_hugepages =C2=A0nr_hugepages =C2=A0surplus_hu=
+gepages
+>
+> Starting from:
+> Node 0 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 0 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 0 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 1 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 2 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 2 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 2 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 3 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> vm.nr_hugepages =3D 0
+>
+> Allocate 16 persistent huge pages on node 2:
+> (me):echo 16 >/sys/devices/system/node/node2/hugepages/hugepages-2048=
+kB/nr_hugepages
+>
+> Yields:
+> Node 0 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 0 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 0 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 1 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 2 HugePages_Total: =C2=A0 =C2=A016
+> Node 2 HugePages_Free: =C2=A0 =C2=A0 16
+> Node 2 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 3 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> vm.nr_hugepages =3D 16
+>
+> Global controls work as expected--reduce pool to 8 persistent huge pa=
+ges:
+> (me):echo 8 >/sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages
+>
+> Node 0 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 0 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 0 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 1 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 1 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 2 HugePages_Total: =C2=A0 =C2=A0 8
+> Node 2 HugePages_Free: =C2=A0 =C2=A0 =C2=A08
+> Node 2 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Total: =C2=A0 =C2=A0 0
+> Node 3 HugePages_Free: =C2=A0 =C2=A0 =C2=A00
+> Node 3 HugePages_Surp: =C2=A0 =C2=A0 =C2=A00
+>
+>
+>
+>
+>
+> Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+>
 
-That's a fair point. The lack of policy awareness in the pool allocation
-code has meant that reservations are nowhere near policy aware. I
-suspect that reservations can be made work with policy awareness as long
-as the list of nodes that can be accessed at fault time matches those at
-mmap() time. I can think more about how something like this could be
-implemented.
+Thank you very much for doing this.
 
-For the moment, to get stability, the restriction is that the memory policies
-used at mmap() and fault time must encompass all nodes with hugepages
-configured.
+Google is going to need this support regardless of what finally gets
+merged into mainline, so I'm thrilled you've implemented this version.
 
-I'm ok visiting this as a problem independant of this patchset.
+I hugely (get it? hugely :) favor this approach because it's much
+simpler to reserve hugepages from this interface than a mempolicy
+based approach once hugepages have already been allocated before.  For
+cpusets users in particular, jobs typically get allocated on a subset
+of nodes that are required for that application and they don't last
+for the duration of the machine's uptime.  When a job exits and the
+nodes need to be reallocated to a new cpuset, it may be a very
+different set of mems based on the memory requirements or interleave
+optimizations for the new job.  Allocating resources such as hugepages
+are possible in this scenario via mempolicies, but it would require a
+temporary mempolicy to then allocate additional hugepages from which
+seems like an unnecessary requirement, especially if the job scheduler
+that is governing hugepage allocations already has a mempolicy of its
+own.
 
-> Same problem exists for overcommit huge pages.
-> 
-> > 
-> > Other than the possible memory leak in patch 3 which I've commented on there,
-> > I'm fine with the patchset.
-> 
-> 
-> Yeah, I apparently dropped that while reworking the series.  I'll post
-> an incremental fix.  
-> 
-> I also need to ping David R about the "3rd alternative"--per node
-> attributes--as he was favoring that method.  I'm hoping we can obtain
-> consensus on the approach and then focus on refining that one.
-> 
-
-Right. It's no surprise, but I'm pro-memory-policies largely because
-it's more in line with how everything else behaves rather than adding a
-hugetlbfs-specific interface. Will see what happens.
-
--- 
-Mel Gorman
-Part-time Phd Student                          Linux Technology Center
-University of Limerick                         IBM Dublin Software Lab
+So it's my opinion that the mempolicy based approach is very
+appropriate for tasks that allocate hugepages itself.  Other users,
+particularly cpusets users, however, would require preallocation of
+hugepages prior to a job being scheduled in which case a temporary
+mempolicy would be required for that job scheduler.  That seems like
+an inconvenience when the entire state of the system's hugepages could
+easily be governed with the per-node hstate attributes and a slightly
+modified user library.
+--
+To unsubscribe from this list: send the line "unsubscribe linux-numa" i=
+n
+the body of a message to majordomo@vger.kernel.org
+More majordomo info at  http://vger.kernel.org/majordomo-info.html
