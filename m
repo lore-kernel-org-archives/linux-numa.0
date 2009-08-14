@@ -1,64 +1,52 @@
-From: Neil Horman <nhorman@tuxdriver.com>
-Subject: [PATCH] libnuma: introduce DSO desctructor to free allocated memory
-Date: Mon, 10 Aug 2009 10:04:45 -0400
-Message-ID: <20090810140445.GA14742@hmsreliant.think-freely.org>
+From: David Rientjes <rientjes@google.com>
+Subject: Re: [PATCH 4/4] hugetlb: add per node hstate attributes
+Date: Fri, 14 Aug 2009 15:38:43 -0700 (PDT)
+Message-ID: <alpine.DEB.2.00.0908141532510.23204@chino.kir.corp.google.com>
+References: <20090729181139.23716.85986.sendpatchset@localhost.localdomain> <20090729181205.23716.25002.sendpatchset@localhost.localdomain> <9ec263480907301239i4f6a6973m494f4b44770660dc@mail.gmail.com> <20090731103632.GB28766@csn.ul.ie>
+ <1249067452.4674.235.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
-Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
+Return-path: <owner-linux-mm@kvack.org>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1250289531; bh=E5oNbub/pJo0d0Jk4fjolUMLkUg=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=HqOSaUVZ7KFoORhMe4ztzY0FG5RupCs
+	2PGNPvP7WKMFo+afYQZBoCc3YC36ssXdlOfRPs347guvV6omxk90Q8w==
+In-Reply-To: <1249067452.4674.235.camel@useless.americas.hpqcorp.net>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
+Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
-Cc: andi@firstfloor.org, clalance@redhat.com, nhorman@tuxdriver.com
+To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, Andrew Morton <akpm@linux-foundation.org>
+Cc: Mel Gorman <mel@csn.ul.ie>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Greg KH <gregkh@suse.de>, Nishanth Aravamudan <nacc@us.ibm.com>, Andi Kleen <andi@firstfloor.org>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-Hey-
-	Patch to add a destructor to libnuma so that we can free the memory we
-allocate in numa_init.  Without this various debug tools report leaked memory on
-the unloading of the DSO
+On Fri, 31 Jul 2009, Lee Schermerhorn wrote:
 
-Neil
+> PATCH/RFC 5/4 hugetlb:  register per node hugepages attributes
+> 
+> Against: 2.6.31-rc4-mmotm-090730-0510
+> and the hugetlb rework and mempolicy-based nodes_allowed
+> series
+> 
 
-Signed-off-by: Neil Horman <nhorman@tuxdriver.com>
-Reported-by: Chris Lalancette <clalance@redhat.com>
+Andrew, Lee, what's the status of this patchset?  I don't see it, or the 
+mempolicy support version, in mmotm-2009-08-12-13-55.
 
+I think there are use cases for both the per-node hstate attributes and 
+the mempolicy restricted hugepage allocation support and both features can 
+co-exist in the kernel.
 
- Makefile  |    2 +-
- libnuma.c |   13 +++++++++++++
- 2 files changed, 14 insertions(+), 1 deletion(-)
+My particular interest is in the per-node hstate attributes because it 
+allows job schedulers to preallocate hugepages in nodes attached to a 
+cpuset with ease and allows node-targeted hugepage freeing for balanced 
+allocations, which is a prerequisite for effective interleave 
+optimizations.
 
-diff -up numactl-2.0.3/libnuma.c.orig numactl-2.0.3/libnuma.c
---- numactl-2.0.3/libnuma.c.orig	2009-08-10 09:59:24.000000000 -0400
-+++ numactl-2.0.3/libnuma.c	2009-08-10 10:00:40.000000000 -0400
-@@ -95,6 +95,19 @@ numa_init(void)
- 	memset(&numa_no_nodes, 0, sizeof(numa_no_nodes));
- }
- 
-+void
-+numa_fini(void)
-+{
-+	if (numa_all_cpus_ptr)
-+		numa_bitmask_free(numa_all_cpus_ptr);
-+	if (numa_all_nodes_ptr)
-+		numa_bitmask_free(numa_all_nodes_ptr);
-+	if (numa_no_nodes_ptr)
-+		numa_bitmask_free(numa_no_nodes_ptr);
-+	if (nodes_allowed_list)
-+		free(nodes_allowed_list);
-+}
-+
- /*
-  * The following bitmask declarations, bitmask_*() routines, and associated
-  * _setbit() and _getbit() routines are:
-diff -up numactl-2.0.3/Makefile.orig numactl-2.0.3/Makefile
---- numactl-2.0.3/Makefile.orig	2009-06-10 08:30:03.000000000 -0400
-+++ numactl-2.0.3/Makefile	2009-08-10 10:00:00.000000000 -0400
-@@ -81,7 +81,7 @@ stream_main.o: stream_main.c
- libnuma.so.1: versions.ldscript
- 
- libnuma.so.1: libnuma.o syscall.o distance.o
--	${CC} ${LDFLAGS} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -o libnuma.so.1 $(filter-out versions.ldscript,$^)
-+	${CC} ${LDFLAGS} -shared -Wl,-soname=libnuma.so.1 -Wl,--version-script,versions.ldscript -Wl,-init,numa_init -Wl,-fini,numa_fini -o libnuma.so.1 $(filter-out versions.ldscript,$^)
- 
- libnuma.so: libnuma.so.1
- 	ln -sf libnuma.so.1 libnuma.so
+I'd encourage the addition of the per-node hstate attributes to mmotm.  
+Thanks Lee for implementing this feature.
+
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
