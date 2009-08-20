@@ -1,47 +1,56 @@
-From: David Rientjes <rientjes@google.com>
-Subject: Re: [PATCH 4/4] hugetlb: add per node hstate attributes
-Date: Mon, 17 Aug 2009 03:07:45 -0700 (PDT)
-Message-ID: <alpine.DEB.2.00.0908170259590.6824@chino.kir.corp.google.com>
-References: <20090729181139.23716.85986.sendpatchset@localhost.localdomain> <20090729181205.23716.25002.sendpatchset@localhost.localdomain> <9ec263480907301239i4f6a6973m494f4b44770660dc@mail.gmail.com> <20090731103632.GB28766@csn.ul.ie>
- <1249067452.4674.235.camel@useless.americas.hpqcorp.net> <alpine.DEB.2.00.0908141532510.23204@chino.kir.corp.google.com> <20090814160830.e301d68a.akpm@linux-foundation.org> <alpine.DEB.2.00.0908141649500.26836@chino.kir.corp.google.com>
- <1250471441.4472.108.camel@useless.americas.hpqcorp.net>
+From: Anton Blanchard <anton@samba.org>
+Subject: [PATCH] libnuma: Fix issue with numactl --hardware on sparse
+	cpumaps
+Date: Thu, 20 Aug 2009 10:10:34 +1000
+Message-ID: <20090820001034.GE21100@kryten>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1250503676; bh=amMiyGs70QdX9ZEd3iHXTn2Hk5g=;
-	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
-	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=fxtMD5sOG8MhAEN9kvC3gipEnGJGsX1
-	FQyDhJsNVHYV1oN2fdKSx3kB5SSob8boHHEMS2c5y0P7z+UH2MnoJVA==
-In-Reply-To: <1250471441.4472.108.camel@useless.americas.hpqcorp.net>
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: Andrew Morton <akpm@linux-foundation.org>, Mel Gorman <mel@csn.ul.ie>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Greg Kroah-Hartman <gregkh@suse.de>, nacc@us.ibm.com, Andi Kleen <andi@firstfloor.org>, agl@us.ibm.com, apw@canonical.com, eric.whitney@hp.com
+To: linux-numa@vger.kernel.org
+Cc: cpw@sgi.com, ak@linux.intel.com
 
-On Sun, 16 Aug 2009, Lee Schermerhorn wrote:
 
-> Yes.  I had planned to ping you and Mel, as I hadn't heard back from you
-> about the combined interfaces.  I think they mesh fairly well, and the
-> per node attributes have the, perhaps desirable, property of ignoring
-> any current task mempolicy.  But, I know that some folks don't like a
-> proliferation of ways to do something.
+Hi,
 
-I agree as a matter of general principle, but I don't think this would be 
-a good example of it.
+On a machine with sparse cpu ids, numactl fails to print the right cpus:
 
-I'm struggling to understand exactly how clean the mempolicy-based 
-approach would be if an application such as a job scheduler wanted to free 
-hugepages only on specific nodes.  Presumably this would require the 
-application to create a MPOL_BIND mempolicy to those nodes and write to 
-/proc/sys/vm/nr_hugepages, but that may break existing implementations if 
-there are no hugepages allocated on the mempolicy's nodes.
+# numactl --hardware | grep cpus
+node 0 cpus: 0 2 4 6
+node 1 cpus:
 
-> I'll package up the series [I
-> need to update the Documentation for the per node attributes] and send
-> it out as soon as I can get to it.  This week, I'm pretty sure.
-> 
+It turns out we were iterating through 0..nr_cpus, not 0..max_cpuid. The
+following patch fixes it by using a cpumask instead of an open coded bitmask,
+and looping from 0 to the size of the cpumask.
 
-That's good news, thanks!
+# numactl --hardware | grep cpus
+node 0 cpus: 0 2 4 6
+node 1 cpus: 8 10 12 14
+
+Signed-off-by: Anton Blanchard <anton@samba.org>
+---
+
+diff -ru numactl-2.0.3~/numactl.c numactl-2.0.3/numactl.c
+--- numactl-2.0.3~/numactl.c	2009-06-10 07:30:03.000000000 -0500
++++ numactl-2.0.3/numactl.c	2009-08-19 18:57:10.064311316 -0500
+@@ -200,14 +200,13 @@
+ 
+ void print_node_cpus(int node)
+ {
+-	int conf_cpus = numa_num_configured_cpus();
+ 	int i, err;
+ 	struct bitmask *cpus;
+ 
+-	cpus = numa_bitmask_alloc(conf_cpus);
++	cpus = numa_allocate_cpumask();
+ 	err = numa_node_to_cpus(node, cpus);
+ 	if (err >= 0) 
+-		for (i = 0; i < conf_cpus; i++) 
++		for (i = 0; i < cpus->size; i++) 
+ 			if (numa_bitmask_isbitset(cpus, i))
+ 				printf(" %d", i);
+ 	putchar('\n');
+
