@@ -1,18 +1,18 @@
 From: David Rientjes <rientjes@google.com>
-Subject: Re: [PATCH 2/5] hugetlb:  add nodemask arg to huge page alloc, free
- and surplus adjust fcns
-Date: Tue, 25 Aug 2009 01:16:26 -0700 (PDT)
-Message-ID: <alpine.DEB.2.00.0908250112510.23660@chino.kir.corp.google.com>
-References: <20090824192437.10317.77172.sendpatchset@localhost.localdomain> <20090824192637.10317.31039.sendpatchset@localhost.localdomain>
+Subject: Re: [PATCH 3/5] hugetlb:  derive huge pages nodes allowed from task
+ mempolicy
+Date: Tue, 25 Aug 2009 01:47:52 -0700 (PDT)
+Message-ID: <alpine.DEB.2.00.0908250126280.23660@chino.kir.corp.google.com>
+References: <20090824192437.10317.77172.sendpatchset@localhost.localdomain> <20090824192752.10317.96125.sendpatchset@localhost.localdomain>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1251188303; bh=rzx+DseYK9bERUjtMPic3xFu3Aw=;
+	t=1251190190; bh=pufH2oncBwHBerjrfiZQuCZW34Y=;
 	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
 	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=aZnAqe8DdlxNGFh3RLj1ltIvuqqut9h
-	lCRpsQ8FYzG9LD3sTFW00bVbqGKnO4E6IOBHAkcYMjRplW5SIZc+nGw==
-In-Reply-To: <20090824192637.10317.31039.sendpatchset@localhost.localdomain>
+	 Content-Type:X-System-Of-Record; b=ONrFEv/iv9EMJI/v+06aKDhTEKVW3Mi
+	jOxTOr0EHlXJsNqXlhI/p6vM8EDY8bgNGL4TLkfw3702+6oLoURWxQg==
+In-Reply-To: <20090824192752.10317.96125.sendpatchset@localhost.localdomain>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: TEXT/PLAIN; charset="us-ascii"
@@ -22,145 +22,247 @@ Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, M
 
 On Mon, 24 Aug 2009, Lee Schermerhorn wrote:
 
-> [PATCH 2/4] hugetlb:  add nodemask arg to huge page alloc, free and surplus adjust fcns
+> This patch derives a "nodes_allowed" node mask from the numa
+> mempolicy of the task modifying the number of persistent huge
+> pages to control the allocation, freeing and adjusting of surplus
+> huge pages.  This mask is derived as follows:
 > 
-> Against: 2.6.31-rc6-mmotm-090820-1918
+> * For "default" [NULL] task mempolicy, a NULL nodemask_t pointer
+>   is produced.  This will cause the hugetlb subsystem to use
+>   node_online_map as the "nodes_allowed".  This preserves the
+>   behavior before this patch.
+> * For "preferred" mempolicy, including explicit local allocation,
+>   a nodemask with the single preferred node will be produced. 
+>   "local" policy will NOT track any internode migrations of the
+>   task adjusting nr_hugepages.
+> * For "bind" and "interleave" policy, the mempolicy's nodemask
+>   will be used.
+> * Other than to inform the construction of the nodes_allowed node
+>   mask, the actual mempolicy mode is ignored.  That is, all modes
+>   behave like interleave over the resulting nodes_allowed mask
+>   with no "fallback".
 > 
-> V3:
-> + moved this patch to after the "rework" of hstate_next_node_to_...
->   functions as this patch is more specific to using task mempolicy
->   to control huge page allocation and freeing.
+> Notes:
 > 
-> In preparation for constraining huge page allocation and freeing by the
-> controlling task's numa mempolicy, add a "nodes_allowed" nodemask pointer
-> to the allocate, free and surplus adjustment functions.  For now, pass
-> NULL to indicate default behavior--i.e., use node_online_map.  A
-> subsqeuent patch will derive a non-default mask from the controlling 
-> task's numa mempolicy.
+> 1) This patch introduces a subtle change in behavior:  huge page
+>    allocation and freeing will be constrained by any mempolicy
+>    that the task adjusting the huge page pool inherits from its
+>    parent.  This policy could come from a distant ancestor.  The
+>    adminstrator adjusting the huge page pool without explicitly
+>    specifying a mempolicy via numactl might be surprised by this.
+>    Additionaly, any mempolicy specified by numactl will be
+>    constrained by the cpuset in which numactl is invoked.
 > 
-> Reviewed-by: Mel Gorman <mel@csn.ul.ie>
+> 2) Hugepages allocated at boot time use the node_online_map.
+>    An additional patch could implement a temporary boot time
+>    huge pages nodes_allowed command line parameter.
+> 
+> 3) Using mempolicy to control persistent huge page allocation
+>    and freeing requires no change to hugeadm when invoking
+>    it via numactl, as shown in the examples below.  However,
+>    hugeadm could be enhanced to take the allowed nodes as an
+>    argument and set its task mempolicy itself.  This would allow
+>    it to detect and warn about any non-default mempolicy that it
+>    inherited from its parent, thus alleviating the issue described
+>    in Note 1 above.
+> 
+> See the updated documentation [next patch] for more information
+> about the implications of this patch.
+> 
+> Examples:
+> 
+> Starting with:
+> 
+> 	Node 0 HugePages_Total:     0
+> 	Node 1 HugePages_Total:     0
+> 	Node 2 HugePages_Total:     0
+> 	Node 3 HugePages_Total:     0
+> 
+> Default behavior [with or without this patch] balances persistent
+> hugepage allocation across nodes [with sufficient contiguous memory]:
+> 
+> 	hugeadm --pool-pages-min=2048Kb:32
+> 
+> yields:
+> 
+> 	Node 0 HugePages_Total:     8
+> 	Node 1 HugePages_Total:     8
+> 	Node 2 HugePages_Total:     8
+> 	Node 3 HugePages_Total:     8
+> 
+> Applying mempolicy--e.g., with numactl [using '-m' a.k.a.
+> '--membind' because it allows multiple nodes to be specified
+> and it's easy to type]--we can allocate huge pages on
+> individual nodes or sets of nodes.  So, starting from the 
+> condition above, with 8 huge pages per node:
+> 
+> 	numactl -m 2 hugeadm --pool-pages-min=2048Kb:+8
+> 
+> yields:
+> 
+> 	Node 0 HugePages_Total:     8
+> 	Node 1 HugePages_Total:     8
+> 	Node 2 HugePages_Total:    16
+> 	Node 3 HugePages_Total:     8
+> 
+> The incremental 8 huge pages were restricted to node 2 by the
+> specified mempolicy.
+> 
+> Similarly, we can use mempolicy to free persistent huge pages
+> from specified nodes:
+> 
+> 	numactl -m 0,1 hugeadm --pool-pages-min=2048Kb:-8
+> 
+> yields:
+> 
+> 	Node 0 HugePages_Total:     4
+> 	Node 1 HugePages_Total:     4
+> 	Node 2 HugePages_Total:    16
+> 	Node 3 HugePages_Total:     8
+> 
+> The 8 huge pages freed were balanced over nodes 0 and 1.
+> 
 > Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 > 
->  mm/hugetlb.c |  102 ++++++++++++++++++++++++++++++++++++++---------------------
->  1 file changed, 67 insertions(+), 35 deletions(-)
+>  include/linux/mempolicy.h |    3 ++
+>  mm/hugetlb.c              |   14 ++++++----
+>  mm/mempolicy.c            |   61 ++++++++++++++++++++++++++++++++++++++++++++++
+>  3 files changed, 73 insertions(+), 5 deletions(-)
 > 
-> Index: linux-2.6.31-rc6-mmotm-090820-1918/mm/hugetlb.c
+> Index: linux-2.6.31-rc6-mmotm-090820-1918/mm/mempolicy.c
 > ===================================================================
-> --- linux-2.6.31-rc6-mmotm-090820-1918.orig/mm/hugetlb.c	2009-08-24 12:12:46.000000000 -0400
-> +++ linux-2.6.31-rc6-mmotm-090820-1918/mm/hugetlb.c	2009-08-24 12:12:50.000000000 -0400
-> @@ -622,19 +622,29 @@ static struct page *alloc_fresh_huge_pag
+> --- linux-2.6.31-rc6-mmotm-090820-1918.orig/mm/mempolicy.c	2009-08-24 12:12:44.000000000 -0400
+> +++ linux-2.6.31-rc6-mmotm-090820-1918/mm/mempolicy.c	2009-08-24 12:12:53.000000000 -0400
+> @@ -1564,6 +1564,67 @@ struct zonelist *huge_zonelist(struct vm
+>  	}
+>  	return zl;
 >  }
->  
->  /*
-> - * common helper function for hstate_next_node_to_{alloc|free}.
-> - * return next node in node_online_map, wrapping at end.
-> + * common helper functions for hstate_next_node_to_{alloc|free}.
-> + * We may have allocated or freed a huge pages based on a different
-> + * nodes_allowed, previously, so h->next_node_to_{alloc|free} might
-> + * be outside of *nodes_allowed.  Ensure that we use the next
-> + * allowed node for alloc or free.
->   */
-> -static int next_node_allowed(int nid)
-> +static int next_node_allowed(int nid, nodemask_t *nodes_allowed)
->  {
-> -	nid = next_node(nid, node_online_map);
-> +	nid = next_node(nid, *nodes_allowed);
->  	if (nid == MAX_NUMNODES)
-> -		nid = first_node(node_online_map);
-> +		nid = first_node(*nodes_allowed);
->  	VM_BUG_ON(nid >= MAX_NUMNODES);
->  
->  	return nid;
->  }
->  
-> +static int this_node_allowed(int nid, nodemask_t *nodes_allowed)
+> +
+> +/*
+> + * huge_mpol_nodes_allowed -- mempolicy extension for huge pages.
+> + *
+> + * Returns a [pointer to a] nodelist based on the current task's mempolicy
+> + * to constraing the allocation and freeing of persistent huge pages
+> + * 'Preferred', 'local' and 'interleave' mempolicy will behave more like
+> + * 'bind' policy in this context.  An attempt to allocate a persistent huge
+> + * page will never "fallback" to another node inside the buddy system
+> + * allocator.
+> + *
+> + * If the task's mempolicy is "default" [NULL], just return NULL for
+> + * default behavior.  Otherwise, extract the policy nodemask for 'bind'
+> + * or 'interleave' policy or construct a nodemask for 'preferred' or
+> + * 'local' policy and return a pointer to a kmalloc()ed nodemask_t.
+> + *
+> + * N.B., it is the caller's responsibility to free a returned nodemask.
+> + */
+> +nodemask_t *huge_mpol_nodes_allowed(void)
 > +{
-> +	if (!node_isset(nid, *nodes_allowed))
-> +		nid = next_node_allowed(nid, nodes_allowed);
-> +	return nid;
+> +	nodemask_t *nodes_allowed = NULL;
+> +	struct mempolicy *mempolicy;
+> +	int nid;
+> +
+> +	if (!current->mempolicy)
+> +		return NULL;
+> +
+> +	mpol_get(current->mempolicy);
+> +	nodes_allowed = kmalloc(sizeof(*nodes_allowed), GFP_KERNEL);
+> +	if (!nodes_allowed) {
+> +		printk(KERN_WARNING "%s unable to allocate nodes allowed mask "
+> +			"for huge page allocation.\nFalling back to default.\n",
+> +			current->comm);
+
+I don't think using '\n' inside printk's is allowed anymore.
+
+> +		goto out;
+> +	}
+> +	nodes_clear(*nodes_allowed);
+> +
+> +	mempolicy = current->mempolicy;
+> +	switch (mempolicy->mode) {
+> +	case MPOL_PREFERRED:
+> +		if (mempolicy->flags & MPOL_F_LOCAL)
+> +			nid = numa_node_id();
+> +		else
+> +			nid = mempolicy->v.preferred_node;
+> +		node_set(nid, *nodes_allowed);
+> +		break;
+> +
+> +	case MPOL_BIND:
+> +		/* Fall through */
+> +	case MPOL_INTERLEAVE:
+> +		*nodes_allowed =  mempolicy->v.nodes;
+> +		break;
+> +
+> +	default:
+> +		BUG();
+> +	}
+> +
+> +out:
+> +	mpol_put(current->mempolicy);
+> +	return nodes_allowed;
 > +}
 
-Awkward name considering this doesn't simply return true or false as 
-expected, it returns a nid.
+This should be all unnecessary, see below.
 
-> +
->  /*
->   * Use a helper variable to find the next node and then
->   * copy it back to next_nid_to_alloc afterwards:
-> @@ -642,28 +652,34 @@ static int next_node_allowed(int nid)
->   * pass invalid nid MAX_NUMNODES to alloc_pages_exact_node.
->   * But we don't need to use a spin_lock here: it really
->   * doesn't matter if occasionally a racer chooses the
-> - * same nid as we do.  Move nid forward in the mask even
-> - * if we just successfully allocated a hugepage so that
-> - * the next caller gets hugepages on the next node.
-> + * same nid as we do.  Move nid forward in the mask whether
-> + * or not we just successfully allocated a hugepage so that
-> + * the next allocation addresses the next node.
->   */
-> -static int hstate_next_node_to_alloc(struct hstate *h)
-> +static int hstate_next_node_to_alloc(struct hstate *h,
-> +					nodemask_t *nodes_allowed)
->  {
->  	int nid, next_nid;
+>  #endif
 >  
-> -	nid = h->next_nid_to_alloc;
-> -	next_nid = next_node_allowed(nid);
-> +	if (!nodes_allowed)
-> +		nodes_allowed = &node_online_map;
-> +
-> +	nid = this_node_allowed(h->next_nid_to_alloc, nodes_allowed);
-> +
-> +	next_nid = next_node_allowed(nid, nodes_allowed);
->  	h->next_nid_to_alloc = next_nid;
-> +
->  	return nid;
+>  /* Allocate a page in interleaved policy.
+> Index: linux-2.6.31-rc6-mmotm-090820-1918/include/linux/mempolicy.h
+> ===================================================================
+> --- linux-2.6.31-rc6-mmotm-090820-1918.orig/include/linux/mempolicy.h	2009-08-24 12:12:44.000000000 -0400
+> +++ linux-2.6.31-rc6-mmotm-090820-1918/include/linux/mempolicy.h	2009-08-24 12:12:53.000000000 -0400
+> @@ -201,6 +201,7 @@ extern void mpol_fix_fork_child_flag(str
+>  extern struct zonelist *huge_zonelist(struct vm_area_struct *vma,
+>  				unsigned long addr, gfp_t gfp_flags,
+>  				struct mempolicy **mpol, nodemask_t **nodemask);
+> +extern nodemask_t *huge_mpol_nodes_allowed(void);
+>  extern unsigned slab_node(struct mempolicy *policy);
+>  
+>  extern enum zone_type policy_zone;
+> @@ -328,6 +329,8 @@ static inline struct zonelist *huge_zone
+>  	return node_zonelist(0, gfp_flags);
 >  }
-
-Don't need next_nid.
-
-> -static int alloc_fresh_huge_page(struct hstate *h)
-> +static int alloc_fresh_huge_page(struct hstate *h, nodemask_t *nodes_allowed)
+>  
+> +static inline nodemask_t *huge_mpol_nodes_allowed(void) { return NULL; }
+> +
+>  static inline int do_migrate_pages(struct mm_struct *mm,
+>  			const nodemask_t *from_nodes,
+>  			const nodemask_t *to_nodes, int flags)
+> Index: linux-2.6.31-rc6-mmotm-090820-1918/mm/hugetlb.c
+> ===================================================================
+> --- linux-2.6.31-rc6-mmotm-090820-1918.orig/mm/hugetlb.c	2009-08-24 12:12:50.000000000 -0400
+> +++ linux-2.6.31-rc6-mmotm-090820-1918/mm/hugetlb.c	2009-08-24 12:12:53.000000000 -0400
+> @@ -1257,10 +1257,13 @@ static int adjust_pool_surplus(struct hs
+>  static unsigned long set_max_huge_pages(struct hstate *h, unsigned long count)
 >  {
->  	struct page *page;
->  	int start_nid;
->  	int next_nid;
->  	int ret = 0;
+>  	unsigned long min_count, ret;
+> +	nodemask_t *nodes_allowed;
 >  
-> -	start_nid = hstate_next_node_to_alloc(h);
-> +	start_nid = hstate_next_node_to_alloc(h, nodes_allowed);
->  	next_nid = start_nid;
+>  	if (h->order >= MAX_ORDER)
+>  		return h->max_huge_pages;
 >  
->  	do {
-> @@ -672,7 +688,7 @@ static int alloc_fresh_huge_page(struct
->  			ret = 1;
->  			break;
->  		}
-> -		next_nid = hstate_next_node_to_alloc(h);
-> +		next_nid = hstate_next_node_to_alloc(h, nodes_allowed);
->  	} while (next_nid != start_nid);
->  
->  	if (ret)
-> @@ -689,13 +705,18 @@ static int alloc_fresh_huge_page(struct
->   * whether or not we find a free huge page to free so that the
->   * next attempt to free addresses the next node.
->   */
-> -static int hstate_next_node_to_free(struct hstate *h)
-> +static int hstate_next_node_to_free(struct hstate *h, nodemask_t *nodes_allowed)
->  {
->  	int nid, next_nid;
->  
-> -	nid = h->next_nid_to_free;
-> -	next_nid = next_node_allowed(nid);
-> +	if (!nodes_allowed)
-> +		nodes_allowed = &node_online_map;
-> +
-> +	nid = this_node_allowed(h->next_nid_to_free, nodes_allowed);
-> +
-> +	next_nid = next_node_allowed(nid, nodes_allowed);
->  	h->next_nid_to_free = next_nid;
-> +
->  	return nid;
->  }
 
-Same.
+Why can't you simply do this?
+
+	struct mempolicy *pol = NULL;
+	nodemask_t *nodes_allowed = &node_online_map;
+
+	local_irq_disable();
+	pol = current->mempolicy;
+	mpol_get(pol);
+	local_irq_enable();
+	if (pol) {
+		switch (pol->mode) {
+		case MPOL_BIND:
+		case MPOL_INTERLEAVE:
+			nodes_allowed = pol->v.nodes;
+			break;
+		case MPOL_PREFERRED:
+			... use NODEMASK_SCRATCH() ...
+		default:
+			BUG();
+		}
+	}
+	mpol_put(pol);
+
+and then use nodes_allowed throughout set_max_huge_pages()?
