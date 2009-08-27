@@ -1,303 +1,95 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+From: David Rientjes <rientjes@google.com>
 Subject: Re: [PATCH 4/5] hugetlb:  add per node hstate attributes
-Date: Thu, 27 Aug 2009 12:52:10 -0400
-Message-ID: <1251391930.4374.89.camel@useless.americas.hpqcorp.net>
-References: <20090824192437.10317.77172.sendpatchset@localhost.localdomain>
-	 <20090824192902.10317.94512.sendpatchset@localhost.localdomain>
-	 <20090825101906.GB4427@csn.ul.ie>
-	 <1251233369.16229.1.camel@useless.americas.hpqcorp.net>
-	 <20090826101122.GD10955@csn.ul.ie>
-	 <1251309843.4409.48.camel@useless.americas.hpqcorp.net>
-	 <20090827102338.GC21183@csn.ul.ie>
+Date: Thu, 27 Aug 2009 12:35:20 -0700 (PDT)
+Message-ID: <alpine.DEB.2.00.0908271228200.14815@chino.kir.corp.google.com>
+References: <20090824192437.10317.77172.sendpatchset@localhost.localdomain> <20090824192902.10317.94512.sendpatchset@localhost.localdomain> <20090825101906.GB4427@csn.ul.ie> <1251233369.16229.1.camel@useless.americas.hpqcorp.net> <20090826101122.GD10955@csn.ul.ie>
+ <1251309747.4409.45.camel@useless.americas.hpqcorp.net> <alpine.DEB.2.00.0908261239440.4511@chino.kir.corp.google.com> <1251319603.4409.92.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20090827102338.GC21183@csn.ul.ie>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1251401727; bh=0RG3C6ZL2QUGR6ofNztafPQouYA=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=m5qcWOik+Lri4ME9fWGWE4r76CMagBy
+	2zlhy1LE4bzuXgSHDFYprqRRsiva93fN4e3ugkcOw8EbRJxN106w8Kw==
+In-Reply-To: <1251319603.4409.92.camel@useless.americas.hpqcorp.net>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: Mel Gorman <mel@csn.ul.ie>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Cc: Mel Gorman <mel@csn.ul.ie>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Andrew Morton <akpm@linux-foundation.org>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Thu, 2009-08-27 at 11:23 +0100, Mel Gorman wrote:
-> On Wed, Aug 26, 2009 at 02:04:03PM -0400, Lee Schermerhorn wrote:
-> > <SNIP>
-> > This revised patch also removes the include of hugetlb.h from node.h.
+On Wed, 26 Aug 2009, Lee Schermerhorn wrote:
+
+> > I think it would probably be better to use the generic NODEMASK_ALLOC() 
+> > interface by requiring it to pass the entire type (including "struct") as 
+> > part of the first parameter.  Then it automatically takes care of 
+> > dynamically allocating large nodemasks vs. allocating them on the stack.
 > > 
-> > Lee
+> > Would it work by redefining NODEMASK_ALLOC() in the NODES_SHIFT > 8 case 
+> > to be this:
 > > 
-> > ---
+> > 	#define NODEMASK_ALLOC(x, m) x *m = kmalloc(sizeof(*m), GFP_KERNEL);
 > > 
-> > PATCH 5/6 hugetlb:  register per node hugepages attributes
+> > and converting NODEMASK_SCRATCH(x) to NODEMASK_ALLOC(struct 
+> > nodemask_scratch, x), and then doing this in your code:
 > > 
-> > Against: 2.6.31-rc6-mmotm-090820-1918
+> > 	NODEMASK_ALLOC(nodemask_t, nodes_allowed);
+> > 	if (nodes_allowed)
+> > 		*nodes_allowed = nodemask_of_node(node);
 > > 
-> > V2:  remove dependency on kobject private bitfield.  Search
-> >      global hstates then all per node hstates for kobject
-> >      match in attribute show/store functions.
-> > 
-> > V3:  rebase atop the mempolicy-based hugepage alloc/free;
-> >      use custom "nodes_allowed" to restrict alloc/free to
-> >      a specific node via per node attributes.  Per node
-> >      attribute overrides mempolicy.  I.e., mempolicy only
-> >      applies to global attributes.
-> > 
-> > V4:  Fix issues raised by Mel Gorman:
-> >      + add !NUMA versions of hugetlb_[un]register_node()
-> >      + rename 'hi' to 'i' in kobj_to_node_hstate()
-> >      + rename (count, input) to (len, count) in nr_hugepages_store()
-> >      + moved per node hugepages_kobj and hstate_kobjs[] from the
-> >        struct node [sysdev] to hugetlb.c private arrays.
-> >      + changed registration mechanism so that hugetlbfs [a module]
-> >        register its attributes registration callbacks with the node
-> >        driver, eliminating the dependency between the node driver
-> >        and hugetlbfs.  From it's init func, hugetlbfs will register
-> >        all on-line nodes' hugepage sysfs attributes along with
-> >        hugetlbfs' attributes register/unregister functions.  The
-> >        node driver will use these functions to [un]register nodes
-> >        with hugetlbfs on node hot-plug.
-> >      + replaced hugetlb.c private "nodes_allowed_from_node()" with
-> >        generic "alloc_nodemask_of_node()".
-> > 
-> > This patch adds the per huge page size control/query attributes
-> > to the per node sysdevs:
-> > 
-> > /sys/devices/system/node/node<ID>/hugepages/hugepages-<size>/
-> > 	nr_hugepages       - r/w
-> > 	free_huge_pages    - r/o
-> > 	surplus_huge_pages - r/o
-> > 
-> > The patch attempts to re-use/share as much of the existing
-> > global hstate attribute initialization and handling, and the
-> > "nodes_allowed" constraint processing as possible.
-> > Calling set_max_huge_pages() with no node indicates a change to
-> > global hstate parameters.  In this case, any non-default task
-> > mempolicy will be used to generate the nodes_allowed mask.  A
-> > valid node id indicates an update to that node's hstate 
-> > parameters, and the count argument specifies the target count
-> > for the specified node.  From this info, we compute the target
-> > global count for the hstate and construct a nodes_allowed node
-> > mask contain only the specified node.
-> > 
-> > Setting the node specific nr_hugepages via the per node attribute
-> > effectively ignores any task mempolicy or cpuset constraints.
-> > 
-<snip>
-> > Index: linux-2.6.31-rc6-mmotm-090820-1918/drivers/base/node.c
-> > ===================================================================
-> > --- linux-2.6.31-rc6-mmotm-090820-1918.orig/drivers/base/node.c	2009-08-26 12:37:03.000000000 -0400
-> > +++ linux-2.6.31-rc6-mmotm-090820-1918/drivers/base/node.c	2009-08-26 13:01:54.000000000 -0400
-> > @@ -177,6 +177,31 @@ static ssize_t node_read_distance(struct
-> >  }
-> >  static SYSDEV_ATTR(distance, S_IRUGO, node_read_distance, NULL);
-> >  
-> > +/*
-> > + * hugetlbfs per node attributes registration interface
-> > + */
-> > +NODE_REGISTRATION_FUNC __hugetlb_register_node;
-> > +NODE_REGISTRATION_FUNC __hugetlb_unregister_node;
-> > +
-> > +static inline void hugetlb_register_node(struct node *node)
-> > +{
-> > +	if (__hugetlb_register_node)
-> > +		__hugetlb_register_node(node);
-> > +}
-> > +
-> > +static inline void hugetlb_unregister_node(struct node *node)
-> > +{
-> > +	if (__hugetlb_unregister_node)
-> > +		__hugetlb_unregister_node(node);
-> > +}
-> > +
-> > +void register_hugetlbfs_with_node(NODE_REGISTRATION_FUNC doregister,
-> > +                                  NODE_REGISTRATION_FUNC unregister)
-> > +{
-> > +	__hugetlb_register_node   = doregister;
-> > +	__hugetlb_unregister_node = unregister;
-> > +}
-> > +
-> >  
+> > The NODEMASK_{ALLOC,SCRATCH}() interface is in its infancy so it can 
+> > probably be made more general to handle cases like this.
 > 
-> I think I get this. Basically, you want to avoid the functions being
-> called too early before sysfs is initialised and still work with hotplug
-> later. So early in boot, no registeration happens. sysfs and hugetlbfs
-> get initialised and at that point, these hooks become active, all nodes
-> registered and hotplug later continues to work.
+> I just don't know what that would accomplish.  Heck, I'm not all that
+> happy with the alloc_nodemask_from_node() because it's allocating both a
+> hidden nodemask_t and a pointer thereto on the stack just to return a
+> pointer to a kmalloc()ed nodemask_t--which is what I want/need here.
 > 
-> Is that accurate? Can it get a comment?
-
-Yes, you got it, and yes, I'll add a comment.  I had explained it in the
-patch description [V4], but that's not too useful to someone coming
-along later...
-
-<snip>
-
-> > @@ -1253,7 +1255,21 @@ static unsigned long set_max_huge_pages(
-> >  	if (h->order >= MAX_ORDER)
-> >  		return h->max_huge_pages;
-> >  
-> > -	nodes_allowed = huge_mpol_nodes_allowed();
-> > +	if (nid == NO_NODEID_SPECIFIED)
-> > +		nodes_allowed = huge_mpol_nodes_allowed();
-> > +	else {
-> > +		/*
-> > +		 * incoming 'count' is for node 'nid' only, so
-> > +		 * adjust count to global, but restrict alloc/free
-> > +		 * to the specified node.
-> > +		 */
-> > +		count += h->nr_huge_pages - h->nr_huge_pages_node[nid];
-> > +		nodes_allowed = alloc_nodemask_of_node(nid);
+> One issue I have with NODEMASK_ALLOC() [and nodemask_of_node(), et al]
+> is that it declares the pointer variable as well as initializing it,
+> perhaps with kmalloc(), ...   Indeed, it's purpose is to replace on
+> stack nodemask declarations.
 > 
-> alloc_nodemask_of_node() isn't defined anywhere.
 
+Right, which is why I suggest we only have one such interface to 
+dynamically allocate nodemasks when NODES_SHIFT > 8.  That's what defines 
+NODEMASK_ALLOC() as being special: it's taking NODES_SHIFT into 
+consideration just like CPUMASK_ALLOC() would take NR_CPUS into 
+consideration.  Your use case is the intended purpose of NODEMASK_ALLOC() 
+and I see no reason why your code can't use the same interface with some 
+modification and it's in the best interest of a maintainability to not 
+duplicate specialized cases where pre-existing interfaces can be used (or 
+improved, in this case).
 
-Well, that's because the patch that defines it is in a message that I
-meant to send before this one.  I see it's in my Drafts folder.  I'll
-attach that patch below.  I'm rebasing against the 0827 mmotm, and I'll
-resend the rebased series.  However, I wanted to get your opinion of the
-nodemask patch below.
-
-<snip>
-> >  
-> > +#ifdef CONFIG_NUMA
-> > +
-> > +struct node_hstate {
-> > +	struct kobject		*hugepages_kobj;
-> > +	struct kobject		*hstate_kobjs[HUGE_MAX_HSTATE];
-> > +};
-> > +struct node_hstate node_hstates[MAX_NUMNODES];
-> > +
-> > +static struct attribute *per_node_hstate_attrs[] = {
-> > +	&nr_hugepages_attr.attr,
-> > +	&free_hugepages_attr.attr,
-> > +	&surplus_hugepages_attr.attr,
-> > +	NULL,
-> > +};
-> > +
-> > +static struct attribute_group per_node_hstate_attr_group = {
-> > +	.attrs = per_node_hstate_attrs,
-> > +};
-> > +
-> > +static struct hstate *kobj_to_node_hstate(struct kobject *kobj, int *nidp)
-> > +{
-> > +	int nid;
-> > +
-> > +	for (nid = 0; nid < nr_node_ids; nid++) {
-> > +		struct node_hstate *nhs = &node_hstates[nid];
-> > +		int i;
-> > +		for (i = 0; i < HUGE_MAX_HSTATE; i++)
-> > +			if (nhs->hstate_kobjs[i] == kobj) {
-> > +				if (nidp)
-> > +					*nidp = nid;
-> > +				return &hstates[i];
-> > +			}
-> > +	}
-> > +
-> > +	BUG();
-> > +	return NULL;
-> > +}
+> So, to use it at the start of, e.g., set_max_huge_pages() where I can
+> safely use it throughout the function, I'll end up allocating the
+> nodes_allowed mask on every call, whether or not a node is specified or
+> there is a non-default mempolicy.  If it turns out that no node was
+> specified and we have default policy, we need to free the mask and NULL
+> out nodes_allowed up front so that we get default behavior.  That seems
+> uglier to me that only allocating the nodemask when we know we need one.
 > 
-> Ok, this looks nicer in that the dependencies between hugetlbfs and base
-> node support are going the right direction.
 
-Agreed.  I removed that "issue" from the patch description.
+Not with my suggested code of disabling local irqs, getting a reference to 
+the mempolicy so it can't be freed, reenabling, and then only using 
+NODEMASK_ALLOC() in the switch statement on mpol->mode for MPOL_PREFERRED.
 
-<snip>
-> > Index: linux-2.6.31-rc6-mmotm-090820-1918/include/linux/node.h
-> > ===================================================================
-> > --- linux-2.6.31-rc6-mmotm-090820-1918.orig/include/linux/node.h	2009-08-26 12:37:03.000000000 -0400
-> > +++ linux-2.6.31-rc6-mmotm-090820-1918/include/linux/node.h	2009-08-26 12:40:19.000000000 -0400
-> > @@ -28,6 +28,7 @@ struct node {
-> >  
-> >  struct memory_block;
-> >  extern struct node node_devices[];
-> > +typedef  void (*NODE_REGISTRATION_FUNC)(struct node *);
-> >  
-> >  extern int register_node(struct node *, int, struct node *);
-> >  extern void unregister_node(struct node *node);
-> > @@ -39,6 +40,8 @@ extern int unregister_cpu_under_node(uns
-> >  extern int register_mem_sect_under_node(struct memory_block *mem_blk,
-> >  						int nid);
-> >  extern int unregister_mem_sect_under_nodes(struct memory_block *mem_blk);
-> > +extern void register_hugetlbfs_with_node(NODE_REGISTRATION_FUNC doregister,
-> > +                                         NODE_REGISTRATION_FUNC unregister);
-> >  #else
-> >  static inline int register_one_node(int nid)
-> >  {
-> > @@ -65,6 +68,9 @@ static inline int unregister_mem_sect_un
-> >  {
-> >  	return 0;
-> >  }
-> > +
-> > +static inline void register_hugetlbfs_with_node(NODE_REGISTRATION_FUNC do,
-> > +                                                NODE_REGISTRATION_FUNC un) { }
+> I'm not opposed to using a generic function/macro where one exists that
+> suits my purposes.   I just don't see one.  I tried to create
+> one--alloc_nodemask_from_node(), and to keep Mel happy, I tried to reuse
+> nodemask_from_node() to initialize it.  I'm really not happy with the
+> results--because of those extra, hidden stack variables.  I could
+> eliminate those by creating a out of line function, but there's no good
+> place to put a generic nodemask function--no nodemask.c.  
 > 
-> "do" is a keyword. This won't compile on !NUMA. needs to be called
-> doregister and unregister or basically anything other than "do"
 
-Sorry.  Last minute, obviously untested, addition.  I have built the
-reworked code with and without NUMA.
-
-Here's my current "alloc_nodemask_of_node()" patch.  What do you think
-about going with this? 
-
-PATCH 4/6 - hugetlb:  introduce alloc_nodemask_of_node()
-
-Against: 2.6.31-rc6-mmotm-090820-1918
-
-Introduce nodemask macro to allocate a nodemask and 
-initialize it to contain a single node, using existing
-nodemask_of_node() macro.  Coded as a macro to avoid header
-dependency hell.
-
-This will be used to construct the huge pages "nodes_allowed"
-nodemask for a single node when a persistent huge page
-pool page count is modified via a per node sysfs attribute.
-
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
-
- include/linux/nodemask.h |   17 +++++++++++++++--
- 1 file changed, 15 insertions(+), 2 deletions(-)
-
-Index: linux-2.6.31-rc6-mmotm-090820-1918/include/linux/nodemask.h
-===================================================================
---- linux-2.6.31-rc6-mmotm-090820-1918.orig/include/linux/nodemask.h	2009-08-27 09:16:39.000000000 -0400
-+++ linux-2.6.31-rc6-mmotm-090820-1918/include/linux/nodemask.h	2009-08-27 09:52:21.000000000 -0400
-@@ -245,18 +245,31 @@ static inline int __next_node(int n, con
- 	return min_t(int,MAX_NUMNODES,find_next_bit(srcp->bits, MAX_NUMNODES, n+1));
- }
- 
-+#define init_nodemask_of_nodes(mask, node)				\
-+	nodes_clear(*(mask));						\
-+	node_set((node), *(mask));
-+
- #define nodemask_of_node(node)						\
- ({									\
- 	typeof(_unused_nodemask_arg_) m;				\
- 	if (sizeof(m) == sizeof(unsigned long)) {			\
- 		m.bits[0] = 1UL<<(node);				\
- 	} else {							\
--		nodes_clear(m);						\
--		node_set((node), m);					\
-+		init_nodemask_of_nodes(&m, (node));			\
- 	}								\
- 	m;								\
- })
- 
-+#define alloc_nodemask_of_node(node)					\
-+({									\
-+	typeof(_unused_nodemask_arg_) *nmp;				\
-+	nmp = kmalloc(sizeof(*nmp), GFP_KERNEL);			\
-+	if (nmp)							\
-+		init_nodemask_of_nodes(nmp, (node));			\
-+	nmp;								\
-+})
-+
-+
- #define first_unset_node(mask) __first_unset_node(&(mask))
- static inline int __first_unset_node(const nodemask_t *maskp)
- {
-
+Using NODEMASK_ALLOC(nodes_allowed) wouldn't really be a hidden stack 
+variable, would it?  I think most developers would assume that it is 
+some automatic variable called `nodes_allowed' since it's later referenced 
+(and only needs to be in the case of MPOL_PREFERRED if my mpol_get() 
+solution with disabled local irqs is used).
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
