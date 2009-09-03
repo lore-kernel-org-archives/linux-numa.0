@@ -1,104 +1,97 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+From: David Rientjes <rientjes@google.com>
 Subject: Re: [PATCH 4/6] hugetlb:  introduce alloc_nodemask_of_node
-Date: Tue, 01 Sep 2009 12:42:14 -0400
-Message-ID: <1251823334.4164.2.camel@useless.americas.hpqcorp.net>
-References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain>
-	 <20090828160338.11080.51282.sendpatchset@localhost.localdomain>
-	 <20090901144932.GB7548@csn.ul.ie>
+Date: Thu, 3 Sep 2009 11:34:24 -0700 (PDT)
+Message-ID: <alpine.DEB.1.00.0909031122590.9055@chino.kir.corp.google.com>
+References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain> <20090828160338.11080.51282.sendpatchset@localhost.localdomain> <20090901144932.GB7548@csn.ul.ie> <1251823334.4164.2.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20090901144932.GB7548@csn.ul.ie>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1252002870; bh=cueyM18Wbr0NwTLVJX5qz3uheAg=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=SAYQ/UvJ/tnVUArudW+/2fL4U+IGryi
+	9eeGgvwwHft+sZV1zwc+XgPF7UIKUsi9NZFg8FqFt75HJLD1L00AQWQ==
+In-Reply-To: <1251823334.4164.2.camel@useless.americas.hpqcorp.net>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: Mel Gorman <mel@csn.ul.ie>
-Cc: linux-mm@kvack.org, akpm@linux-foundation.org, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Cc: Mel Gorman <mel@csn.ul.ie>, linux-mm@kvack.org, akpm@linux-foundation.org, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Tue, 2009-09-01 at 15:49 +0100, Mel Gorman wrote:
-> On Fri, Aug 28, 2009 at 12:03:38PM -0400, Lee Schermerhorn wrote:
-> > [PATCH 4/6] - hugetlb:  introduce alloc_nodemask_of_node()
-> > 
-> > Against:  2.6.31-rc7-mmotm-090827-0057
-> > 
-> > New in V5 of series
-> > 
-> > Introduce nodemask macro to allocate a nodemask and 
-> > initialize it to contain a single node, using the macro
-> > init_nodemask_of_node() factored out of the nodemask_of_node()
-> > macro.
-> > 
-> > alloc_nodemask_of_node() coded as a macro to avoid header
-> > dependency hell.
-> > 
-> > This will be used to construct the huge pages "nodes_allowed"
-> > nodemask for a single node when a persistent huge page
-> > pool page count is modified via a per node sysfs attribute.
-> > 
-> > Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
-> > 
-> >  include/linux/nodemask.h |   20 ++++++++++++++++++--
-> >  1 file changed, 18 insertions(+), 2 deletions(-)
-> > 
-> > Index: linux-2.6.31-rc7-mmotm-090827-0057/include/linux/nodemask.h
-> > ===================================================================
-> > --- linux-2.6.31-rc7-mmotm-090827-0057.orig/include/linux/nodemask.h	2009-08-28 09:21:19.000000000 -0400
-> > +++ linux-2.6.31-rc7-mmotm-090827-0057/include/linux/nodemask.h	2009-08-28 09:21:29.000000000 -0400
-> > @@ -245,18 +245,34 @@ static inline int __next_node(int n, con
-> >  	return min_t(int,MAX_NUMNODES,find_next_bit(srcp->bits, MAX_NUMNODES, n+1));
-> >  }
-> >  
-> > +#define init_nodemask_of_nodes(mask, node)				\
-> > +	nodes_clear(*(mask));						\
-> > +	node_set((node), *(mask));
-> > +
-> 
-> Is the done thing to either make this a static inline or else wrap it in
-> a do { } while(0) ? The reasoning being that if this is used as part of an
-> another statement (e.g. a for loop) that it'll actually compile instead of
-> throw up weird error messages.
+On Tue, 1 Sep 2009, Lee Schermerhorn wrote:
 
-Right.  I'll fix this [and signoff/review orders] next time [maybe last
-time?].  It occurs to me that I can also use this for
-huge_mpol_nodes_allowed(), so I'll move it up in the series and fix that
-[which you've already ack'd].  I'll wait a bit to hear from David before
-I respin.
-
-Thanks,
-Lee
-> 
-> >  #define nodemask_of_node(node)						\
-> >  ({									\
-> >  	typeof(_unused_nodemask_arg_) m;				\
-> >  	if (sizeof(m) == sizeof(unsigned long)) {			\
-> >  		m.bits[0] = 1UL<<(node);				\
-> >  	} else {							\
-> > -		nodes_clear(m);						\
-> > -		node_set((node), m);					\
-> > +		init_nodemask_of_nodes(&m, (node));			\
-> >  	}								\
-> >  	m;								\
-> >  })
-> >  
-> > +/*
-> > + * returns pointer to kmalloc()'d nodemask initialized to contain the
-> > + * specified node.  Caller must free with kfree().
-> > + */
-> > +#define alloc_nodemask_of_node(node)					\
-> > +({									\
-> > +	typeof(_unused_nodemask_arg_) *nmp;				\
-> > +	nmp = kmalloc(sizeof(*nmp), GFP_KERNEL);			\
-> > +	if (nmp)							\
-> > +		init_nodemask_of_nodes(nmp, (node));			\
-> > +	nmp;								\
-> > +})
-> > +
-> 
-> Otherwise, it looks ok.
-> 
-> >  #define first_unset_node(mask) __first_unset_node(&(mask))
-> >  static inline int __first_unset_node(const nodemask_t *maskp)
-> >  {
+> > > Index: linux-2.6.31-rc7-mmotm-090827-0057/include/linux/nodemask.h
+> > > ===================================================================
+> > > --- linux-2.6.31-rc7-mmotm-090827-0057.orig/include/linux/nodemask.h	2009-08-28 09:21:19.000000000 -0400
+> > > +++ linux-2.6.31-rc7-mmotm-090827-0057/include/linux/nodemask.h	2009-08-28 09:21:29.000000000 -0400
+> > > @@ -245,18 +245,34 @@ static inline int __next_node(int n, con
+> > >  	return min_t(int,MAX_NUMNODES,find_next_bit(srcp->bits, MAX_NUMNODES, n+1));
+> > >  }
+> > >  
+> > > +#define init_nodemask_of_nodes(mask, node)				\
+> > > +	nodes_clear(*(mask));						\
+> > > +	node_set((node), *(mask));
+> > > +
 > > 
+> > Is the done thing to either make this a static inline or else wrap it in
+> > a do { } while(0) ? The reasoning being that if this is used as part of an
+> > another statement (e.g. a for loop) that it'll actually compile instead of
+> > throw up weird error messages.
+> 
+> Right.  I'll fix this [and signoff/review orders] next time [maybe last
+> time?].  It occurs to me that I can also use this for
+> huge_mpol_nodes_allowed(), so I'll move it up in the series and fix that
+> [which you've already ack'd].  I'll wait a bit to hear from David before
+> I respin.
 > 
 
+I think it should be an inline function just so there's typechecking on 
+the first argument passed in (and so alloc_nodemask_of_node() below 
+doesn't get a NULL pointer dereference on node_set() if nmp can't be 
+allocated).
+
+I've seen the issue about the signed-off-by/reviewed-by/acked-by order 
+come up before.  I've always put my signed-off-by line last whenever 
+proposing patches because it shows a clear order in who gathered those 
+lines when submitting to -mm, for example.  If I write
+
+	Cc: Mel Gorman <mel@csn.ul.ie>
+	Signed-off-by: David Rientjes <rientjes@google.com>
+
+it is clear that I cc'd Mel on the initial proposal.  If it is the other 
+way around, for example,
+
+	Signed-off-by: David Rientjes <rientjes@google.com>
+	Cc: Mel Gorman <mel@csn.ul.ie>
+	Signed-off-by: Andrew Morton...
+
+then it indicates Andrew added the cc when merging into -mm.  That's more 
+relevant when such a line is acked-by or reviewed-by since it is now 
+possible to determine who received such acknowledgement from the 
+individual and is responsible for correctly relaying it in the patch 
+submission.
+
+If it's done this way, it indicates that whoever is signing off the patch 
+is responsible for everything above it.  The type of line (signed-off-by, 
+reviewed-by, acked-by) is enough of an indication about the development 
+history of the patch, I believe, and it doesn't require specific ordering 
+to communicate (and the first line having to be a signed-off-by line isn't 
+really important, it doesn't replace the From: line).
+
+It also appears to be how both Linus merges his own patches with Cc's.
+
+> > > +/*
+> > > + * returns pointer to kmalloc()'d nodemask initialized to contain the
+> > > + * specified node.  Caller must free with kfree().
+> > > + */
+> > > +#define alloc_nodemask_of_node(node)					\
+> > > +({									\
+> > > +	typeof(_unused_nodemask_arg_) *nmp;				\
+> > > +	nmp = kmalloc(sizeof(*nmp), GFP_KERNEL);			\
+> > > +	if (nmp)							\
+> > > +		init_nodemask_of_nodes(nmp, (node));			\
+> > > +	nmp;								\
+> > > +})
+> > > +
+> > 
