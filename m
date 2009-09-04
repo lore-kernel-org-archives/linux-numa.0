@@ -1,123 +1,224 @@
-From: David Rientjes <rientjes@google.com>
-Subject: Re: [PATCH 6/6] hugetlb:  update hugetlb documentation for mempolicy
- based management.
-Date: Thu, 3 Sep 2009 14:25:56 -0700 (PDT)
-Message-ID: <alpine.DEB.1.00.0909031416310.1459@chino.kir.corp.google.com>
-References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain> <20090828160351.11080.21379.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0909031254380.26408@chino.kir.corp.google.com>
- <1252012158.6029.215.camel@useless.americas.hpqcorp.net>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: Re: [PATCH 5/6] hugetlb:  add per node hstate attributes
+Date: Fri, 04 Sep 2009 10:30:47 -0400
+Message-ID: <1252074647.4389.46.camel@useless.americas.hpqcorp.net>
+References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain>
+	 <20090828160344.11080.20255.sendpatchset@localhost.localdomain>
+	 <alpine.DEB.1.00.0909031241160.24821@chino.kir.corp.google.com>
+	 <1252010485.6029.180.camel@useless.americas.hpqcorp.net>
+	 <alpine.DEB.1.00.0909031350030.30662@chino.kir.corp.google.com>
 Mime-Version: 1.0
-Return-path: <owner-linux-mm@kvack.org>
-DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1252013163; bh=2gWFh4h4cCGRnB+ZSmD35BHtxNo=;
-	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
-	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=dMz7dhczPL/W0ua4b4XV3ZrwP1RgTrf
-	e5lGMB55LAznPMXxqK4QKYKsZ8wwCmVcgj6EScnyLH3q+AR7i1HPLgw==
-In-Reply-To: <1252012158.6029.215.camel@useless.americas.hpqcorp.net>
-Sender: owner-linux-mm@kvack.org
-List-Id: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, Andrew Morton <akpm@linux-foundation.org>, Mel Gorman <mel@csn.ul.ie>, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com, Randy Dunlap <randy.dunlap@oracle.com>
+Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <alpine.DEB.1.00.0909031350030.30662@chino.kir.corp.google.com>
+Sender: linux-numa-owner@vger.kernel.org
+List-ID: <linux-numa.vger.kernel.org>
+Content-Type: text/plain; charset="us-ascii"
+To: David Rientjes <rientjes@google.com>
+Cc: linux-mm@kvack.org, Andrew Morton <akpm@linux-foundation.org>, Mel Gorman <mel@csn.ul.ie>, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Thu, 3 Sep 2009, Lee Schermerhorn wrote:
-
-> > > @@ -53,26 +51,25 @@ HugePages_Surp  is short for "surplus,"
-> > >  /proc/filesystems should also show a filesystem of type "hugetlbfs" configured
-> > >  in the kernel.
-> > >  
-> > > -/proc/sys/vm/nr_hugepages indicates the current number of configured hugetlb
-> > > -pages in the kernel.  Super user can dynamically request more (or free some
-> > > -pre-configured) huge pages.
-> > > -The allocation (or deallocation) of hugetlb pages is possible only if there are
-> > > -enough physically contiguous free pages in system (freeing of huge pages is
-> > > -possible only if there are enough hugetlb pages free that can be transferred
-> > > -back to regular memory pool).
-> > > -
-> > > -Pages that are used as hugetlb pages are reserved inside the kernel and cannot
-> > > -be used for other purposes.
-> > > -
-> > > -Once the kernel with Hugetlb page support is built and running, a user can
-> > > -use either the mmap system call or shared memory system calls to start using
-> > > -the huge pages.  It is required that the system administrator preallocate
-> > > -enough memory for huge page purposes.
-> > > -
-> > > -The administrator can preallocate huge pages on the kernel boot command line by
-> > > -specifying the "hugepages=N" parameter, where 'N' = the number of huge pages
-> > > -requested.  This is the most reliable method for preallocating huge pages as
-> > > -memory has not yet become fragmented.
-> > > +/proc/sys/vm/nr_hugepages indicates the current number of huge pages pre-
-> > > +allocated in the kernel's huge page pool.  These are called "persistent"
-> > > +huge pages.  A user with root privileges can dynamically allocate more or
-> > > +free some persistent huge pages by increasing or decreasing the value of
-> > > +'nr_hugepages'.
-> > > +
+On Thu, 2009-09-03 at 14:02 -0700, David Rientjes wrote:
+> On Thu, 3 Sep 2009, Lee Schermerhorn wrote:
+> 
+> > > > @@ -1451,17 +1507,143 @@ static void __init hugetlb_sysfs_init(vo
+> > > >  		return;
+> > > >  
+> > > >  	for_each_hstate(h) {
+> > > > -		err = hugetlb_sysfs_add_hstate(h);
+> > > > +		err = hugetlb_sysfs_add_hstate(h, hugepages_kobj,
+> > > > +					 hstate_kobjs, &hstate_attr_group);
+> > > >  		if (err)
+> > > >  			printk(KERN_ERR "Hugetlb: Unable to add hstate %s",
+> > > >  								h->name);
+> > > >  	}
+> > > >  }
+> > > >  
+> > > > +#ifdef CONFIG_NUMA
+> > > > +
+> > > > +struct node_hstate {
+> > > > +	struct kobject		*hugepages_kobj;
+> > > > +	struct kobject		*hstate_kobjs[HUGE_MAX_HSTATE];
+> > > > +};
+> > > > +struct node_hstate node_hstates[MAX_NUMNODES];
+> > > > +
+> > > > +static struct attribute *per_node_hstate_attrs[] = {
+> > > > +	&nr_hugepages_attr.attr,
+> > > > +	&free_hugepages_attr.attr,
+> > > > +	&surplus_hugepages_attr.attr,
+> > > > +	NULL,
+> > > > +};
+> > > > +
+> > > > +static struct attribute_group per_node_hstate_attr_group = {
+> > > > +	.attrs = per_node_hstate_attrs,
+> > > > +};
+> > > > +
+> > > > +static struct hstate *kobj_to_node_hstate(struct kobject *kobj, int *nidp)
+> > > > +{
+> > > > +	int nid;
+> > > > +
+> > > > +	for (nid = 0; nid < nr_node_ids; nid++) {
+> > > > +		struct node_hstate *nhs = &node_hstates[nid];
+> > > > +		int i;
+> > > > +		for (i = 0; i < HUGE_MAX_HSTATE; i++)
+> > > > +			if (nhs->hstate_kobjs[i] == kobj) {
+> > > > +				if (nidp)
+> > > > +					*nidp = nid;
+> > > > +				return &hstates[i];
+> > > > +			}
+> > > > +	}
+> > > > +
+> > > > +	BUG();
+> > > > +	return NULL;
+> > > > +}
+> > > > +
+> > > > +void hugetlb_unregister_node(struct node *node)
+> > > > +{
+> > > > +	struct hstate *h;
+> > > > +	struct node_hstate *nhs = &node_hstates[node->sysdev.id];
+> > > > +
+> > > > +	if (!nhs->hugepages_kobj)
+> > > > +		return;
+> > > > +
+> > > > +	for_each_hstate(h)
+> > > > +		if (nhs->hstate_kobjs[h - hstates]) {
+> > > > +			kobject_put(nhs->hstate_kobjs[h - hstates]);
+> > > > +			nhs->hstate_kobjs[h - hstates] = NULL;
+> > > > +		}
+> > > > +
+> > > > +	kobject_put(nhs->hugepages_kobj);
+> > > > +	nhs->hugepages_kobj = NULL;
+> > > > +}
+> > > > +
+> > > > +static void hugetlb_unregister_all_nodes(void)
+> > > > +{
+> > > > +	int nid;
+> > > > +
+> > > > +	for (nid = 0; nid < nr_node_ids; nid++)
+> > > > +		hugetlb_unregister_node(&node_devices[nid]);
+> > > > +
+> > > > +	register_hugetlbfs_with_node(NULL, NULL);
+> > > > +}
+> > > > +
+> > > > +void hugetlb_register_node(struct node *node)
+> > > > +{
+> > > > +	struct hstate *h;
+> > > > +	struct node_hstate *nhs = &node_hstates[node->sysdev.id];
+> > > > +	int err;
+> > > > +
+> > > > +	if (nhs->hugepages_kobj)
+> > > > +		return;		/* already allocated */
+> > > > +
+> > > > +	nhs->hugepages_kobj = kobject_create_and_add("hugepages",
+> > > > +							&node->sysdev.kobj);
+> > > > +	if (!nhs->hugepages_kobj)
+> > > > +		return;
+> > > > +
+> > > > +	for_each_hstate(h) {
+> > > > +		err = hugetlb_sysfs_add_hstate(h, nhs->hugepages_kobj,
+> > > > +						nhs->hstate_kobjs,
+> > > > +						&per_node_hstate_attr_group);
+> > > > +		if (err) {
+> > > > +			printk(KERN_ERR "Hugetlb: Unable to add hstate %s"
+> > > > +					" for node %d\n",
+> > > > +						h->name, node->sysdev.id);
+> > > 
+> > > Maybe add `err' to the printk so we know whether it was an -ENOMEM 
+> > > condition or sysfs problem?
 > > 
-> > So they're not necessarily "preallocated" then if they're already in use.
+> > Just the raw negative number?
+> > 
 > 
-> I don't see what in the text you're referring to"  "preallocated" vs
-> "already in use" ???
+> Sure.  I'm making the assumption that the printk is actually necessary in 
+> the first place, which is rather unorthodox for functions that can 
+> otherwise silently recover by unregistering the attribute.  Using the 
+> printk implies you want to know about the failure, yet additional 
+> debugging would be necessary to even identify what the failure was without 
+> printing the errno.
+
+
+David:  
+
+
+I'm going to leave this printk as is.  I want to keep it, because the
+global hstate function issues a similar printk [w/o] error code when it
+can't add a global hstate.  The original authors considered this
+necessary/useful, so I'm following suit.  The -ENOMEM error is returned
+by hugetlb_sysfs_add_hstate() when kobject_create_and_add().  If the
+kobject creation can fail for reasons other than ENOMEM, then showing
+ENOMEM in the message will sometimes be bogus.  If it can only fail due
+to lack of memory, then we are adding no additional info.
+
+more below
+
+> 
+> > > 
+> > > > +			hugetlb_unregister_node(node);
+> > > > +			break;
+> > > > +		}
+> > > > +	}
+> > > > +}
+> > > > +
+> > > > +static void hugetlb_register_all_nodes(void)
+> > > > +{
+> > > > +	int nid;
+> > > > +
+> > > > +	for (nid = 0; nid < nr_node_ids; nid++) {
+> > > 
+> > > Don't you want to do this for all nodes in N_HIGH_MEMORY?  I don't think 
+> > > we should be adding attributes for memoryless nodes.
+> > 
+> > 
+> > Well, I wondered about that.  The persistent huge page allocation code
+> > is careful to skip over nodes where it can't allow a huge page there,
+> > whether or not the node has [any] memory.  So, it's safe to leave it
+> > this way.
+> 
+> It's safe, but it seems inconsistent to allow hugepage attributes to 
+> appear in /sys/devices/node/node* for nodes that have no memory.
+
+OK.  I'm going to change this, and replace node_online_map with
+node_state[N_HIGH_MEMORY] [or whatever] as a separate patch.  That way,
+if someone complains that this doesn't work for memory hot plug, someone
+who understands memory hotplut can fix it or we can drop that patch.
+
+> 
+> > And, I was worried about the interaction with memory hotplug,
+> > as separate from node hotplug.  The current code handles node hot plug,
+> > bug I wasn't sure about memory hot-plug within a node.
+> 
+> If memory hotplug doesn't update nodes_state[N_HIGH_MEMORY] then there are 
+> plenty of other users that will currently fail as well.
+> 
+> > I.e., would the
+> > node driver get called to register the attributes in this case?
+> 
+> Not without a MEM_ONLINE notifier.
+
+That's what I thought.  I'm not up to speed on that area, and have no
+bandwidth nor interest to go there, right now.  If you think that's a
+show stopper for per node attributes, we can defer this part of the
+series.  But, I'd prefer to stick with current "no-op" attributes for
+memoryless nodes over that alternative.
+
+> 
+> > Maybe
+> > that case doesn't exist, so I don't have to worry about it.   I think
+> > this is somewhat similar to the top cpuset mems_allowed being set to all
+> > possible to cover any subsequently added nodes/memory.
+> > 
+> 
+> That's because the page allocator's zonelists won't try to allocate from a 
+> memoryless node and the only hook into the cpuset code in that path is to 
+> check whether a nid is set in cpuset_current_mems_allowed.  It's quite 
+> different from providing per-node allocation and freeing mechanisms for 
+> pages on nodes without memory like this approach.
+
+OK, we have different perspectives on this.  I'm not at all offended by
+the no-op attributes.  If you're worried about safety, I can check
+explicitly in the attribute handlers and bail out early for memoryless
+nodes.  Then, should someone hot add memory to the node, it will start
+attemping to allocate huge pages when requested.
+
 > 
 
-Your new line, "/proc/sys/vm/nr_hugepages indicates the current number of 
-huge pages preallocated in the kernel's huge page pool" doesn't seem 
-correct since pages are not "pre"-allocated if they are used by an 
-application.  Preallocation is only when pages are allocated for a 
-performance optimization in a later hotpath (such as in a slab allocator) 
-or when the allocation cannot be done later in a non-blocking context.  If 
-you were to remove "pre" from that line it would be clear.
 
-> > Not sure if you need to spell out that they're called "huge page allowed 
-> > nodes," isn't that an implementation detail?  The way Paul Jackson used to 
-> > describe nodes_allowed is "set of allowable nodes," and I can't think of a 
-> > better phrase.  That's also how the cpuset documentation describes them.
-> 
-> I wanted to refer to "huge pages allowed nodes" to differentiate from,
-> e.g., cpusets mems_allowed"--i.e., I wanted the "huge pages" qualifier.
-> I suppose I could introduce the phrase you suggest:  "set of allowable
-> nodes" and emphasize that in this doc, it only refers to nodes from
-> which persistent huge pages will be allocated.
-> 
-
-It's a different story if you want to use the phrase "allowed nodes" 
-throughout this document to mean "the set of allowed nodes from which to 
-allocate hugepages depending on the allocating task's mempolicy," but I 
-didn't see any future reference to that phrase in your changes anyway.
-
-> I understand.  However, I do think it's useful to support both a mask
-> [and Mel prefers it be based on mempolicy] and per node attributes.  On
-> some of our platforms, we do want explicit control over the placement of
-> huge pages--e.g., for a data base shared area or such.  So, we can say,
-> "I need <N> huge pages, and I want them on nodes 1, 3, 4 and 5", and
-> then, assuming we start with no huge pages allocated [free them all if
-> this is not the case]:
-> 
-> 	numactl -m 1,3-5 hugeadm --pool-pages-min 2M:<N>
-> 
-> Later, if I decide that maybe I want to adjust the number on node 1, I
-> can:
-> 
-> 	numactl -m 1 --pool-pages-min 2M:{+|-}<count>
-> 
-> or:
-> 
-> 	echo <new-value> >/sys/devices/system/node/node1/hugepages/hugepages-2048KB/nr_hugepages
-> 
-> [Of course, I'd probably do this in a script to avoid all that typing :)]
-> 
-
-Yes, but the caveat I'm pointing out (and is really clearly described in 
-your documentation changes here) is that existing applications, shell 
-scripts, job schedulers, whatever, which currently free all system 
-hugepages (or do so at a consistent interval down to the surplus 
-value to reclaim memory) will now leak disjoint pages since the freeing is 
-now governed by its mempolicy.  If the benefits of doing this 
-significantly outweigh that potential for userspace breakage, I have no 
-objection to it.  I just can't say for certain that it is.
-
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
