@@ -1,76 +1,65 @@
-From: Mel Gorman <mel@csn.ul.ie>
-Subject: Re: [PATCH 6/6] hugetlb:  update hugetlb documentation for
-	mempolicy based management.
-Date: Tue, 8 Sep 2009 21:04:51 +0100
-Message-ID: <20090908200451.GA6481@csn.ul.ie>
-References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain> <20090828160351.11080.21379.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0909031254380.26408@chino.kir.corp.google.com> <1252012158.6029.215.camel@useless.americas.hpqcorp.net> <alpine.DEB.1.00.0909031416310.1459@chino.kir.corp.google.com> <20090908104409.GB28127@csn.ul.ie> <alpine.DEB.1.00.0909081241530.10542@chino.kir.corp.google.com>
+From: David Rientjes <rientjes@google.com>
+Subject: Re: [PATCH 6/6] hugetlb:  update hugetlb documentation for mempolicy
+ based management.
+Date: Tue, 8 Sep 2009 13:18:01 -0700 (PDT)
+Message-ID: <alpine.DEB.1.00.0909081307100.13678@chino.kir.corp.google.com>
+References: <20090828160314.11080.18541.sendpatchset@localhost.localdomain> <20090828160351.11080.21379.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0909031254380.26408@chino.kir.corp.google.com> <1252012158.6029.215.camel@useless.americas.hpqcorp.net>
+ <alpine.DEB.1.00.0909031416310.1459@chino.kir.corp.google.com> <20090908104409.GB28127@csn.ul.ie> <alpine.DEB.1.00.0909081241530.10542@chino.kir.corp.google.com> <20090908200451.GA6481@csn.ul.ie>
 Mime-Version: 1.0
-Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <alpine.DEB.1.00.0909081241530.10542@chino.kir.corp.google.com>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
+Return-path: <owner-linux-mm@kvack.org>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1252441089; bh=ojI/q0IeTviC/h/J3cgwN0gn6vg=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=fbkGhVcDMPNwv/o5yltTmX95p6yQABY
+	XsULeRzxyoOyiLJ1CWIi+LaVzCSMCWqmkHKKVPpTUUQ4ALI9nOlUV6g==
+In-Reply-To: <20090908200451.GA6481@csn.ul.ie>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
+Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: David Rientjes <rientjes@google.com>
+To: Mel Gorman <mel@csn.ul.ie>
 Cc: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, linux-mm@kvack.org, Andrew Morton <akpm@linux-foundation.org>, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Eric Whitney <eric.whitney@hp.com>, Randy Dunlap <randy.dunlap@oracle.com>
 
-On Tue, Sep 08, 2009 at 12:51:48PM -0700, David Rientjes wrote:
-> On Tue, 8 Sep 2009, Mel Gorman wrote:
-> 
-> > > Yes, but the caveat I'm pointing out (and is really clearly described in 
-> > > your documentation changes here) is that existing applications, shell 
-> > > scripts, job schedulers, whatever, which currently free all system 
-> > > hugepages (or do so at a consistent interval down to the surplus 
-> > > value to reclaim memory) will now leak disjoint pages since the freeing is 
-> > > now governed by its mempolicy. 
-> > 
-> > While this is a possibility, it makes little sense to assume that behaviour. To
-> > be really bitten by the change, the policy used to allocate huge pages needs
-> > to be different than the policy used to free them. This would be a bit
-> > screwy as it would imply the job scheduler allocated pages that would
-> > then be unusable by the job if policies were being obeyed which makes
-> > very little sense.
+On Tue, 8 Sep 2009, Mel Gorman wrote:
+
+> > Au contraire, the hugepages= kernel parameter is not restricted to any 
+> > mempolicy.
 > > 
 > 
-> Au contraire, the hugepages= kernel parameter is not restricted to any 
-> mempolicy.
+> I'm not seeing how it would be considered symmetric to compare allocation
+> at a boot-time parameter with freeing happening at run-time within a mempolicy.
+> It's more plausible to me that such a scenario will having the freeing
+> thread either with no policy or the ability to run with no policy
+> applied.
 > 
 
-I'm not seeing how it would be considered symmetric to compare allocation
-at a boot-time parameter with freeing happening at run-time within a mempolicy.
-It's more plausible to me that such a scenario will having the freeing
-thread either with no policy or the ability to run with no policy
-applied.
+Imagine a cluster of machines that are all treated equally to serve a 
+variety of different production jobs.  One of those production jobs 
+requires a very high percentage of hugepages.  In fact, its performance 
+gain is directly proportional to the number of hugepages allocated.
 
-> > > If the benefits of doing this 
-> > > significantly outweigh that potential for userspace breakage, I have no 
-> > > objection to it.  I just can't say for certain that it is.
-> > > 
-> > 
-> > An application depending on memory policies to be ignored is pretty broken
-> > to begin with.
-> > 
-> 
-> Theoretically, yes, but not in practice.  /proc/sys/vm/nr_hugepages has 
-> always allocated and freed with disregard to current's mempolicy prior to 
-> this patchset and it wouldn't be "broken" for an application to assume 
-> that it will continue to do so. 
+It is quite plausible for all machines to be booted with hugepages= to 
+achieve the maximum number of hugepages that those machines may support.  
+Depending on what jobs they will serve, however, those hugepages may 
+immediately be freed (or a subset, depending on other smaller jobs that 
+may want them.)  If the job scheduler is bound to a mempolicy which does 
+not include all nodes with memory, those hugepages are now leaked.  That 
+was not the behavior over the past three or four years until this 
+patchset.
 
-I don't think we're going to agree on this one. I find it very unlikely
-that the process doing the allocation and freeing is going to have
-different memory policies.
+That example is not dealing in hypotheticals or assumptions on how people 
+use hugepages, it's based on reality.  As I said previously, I don't 
+necessarily have an objection to that if it can be shown that the 
+advantages significantly outweigh the disadvantages.  I'm not sure I see 
+the advantage in being implict vs. explicit, however.  Mempolicy 
+allocation and freeing is now _implicit_ because its restricted to 
+current's mempolicy when it wasn't before, yet node-targeted hugepage 
+allocation and freeing is _explicit_ because it's a new interface and on 
+the same granularity.
 
-> More broken is assuming that such an 
-> application should have been written to change its mempolicy to include 
-> all nodes that have hugepages prior to freeing because someday the kernel 
-> would change to do mempolicy-restricted hugepage freeing.
-> 
-
-It wouldn't have to be rewritten. At very worst, rearranged at startup
-to have the same policy when allocating and freeing.
-
--- 
-Mel Gorman
-Part-time Phd Student                          Linux Technology Center
-University of Limerick                         IBM Dublin Software Lab
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
