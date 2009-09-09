@@ -1,120 +1,66 @@
-From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH 3/3] hugetlb:  offload per node attribute registrations
-Date: Wed, 09 Sep 2009 12:32:23 -0400
-Message-ID: <20090909163223.12963.51024.sendpatchset@localhost.localdomain>
-References: <20090909163127.12963.612.sendpatchset@localhost.localdomain>
-Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20090909163127.12963.612.sendpatchset@localhost.localdomain>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
-Content-Type: text/plain; charset="us-ascii"
+From: David Rientjes <rientjes@google.com>
+Subject: Re: [PATCH 6/6] hugetlb:  update hugetlb documentation for mempolicy
+ based management.
+Date: Wed, 9 Sep 2009 13:44:28 -0700 (PDT)
+Message-ID: <alpine.DEB.1.00.0909091335050.7764@chino.kir.corp.google.com>
+References: <20090828160351.11080.21379.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0909031254380.26408@chino.kir.corp.google.com> <1252012158.6029.215.camel@useless.americas.hpqcorp.net> <alpine.DEB.1.00.0909031416310.1459@chino.kir.corp.google.com>
+ <20090908104409.GB28127@csn.ul.ie> <alpine.DEB.1.00.0909081241530.10542@chino.kir.corp.google.com> <20090908200451.GA6481@csn.ul.ie> <alpine.DEB.1.00.0909081307100.13678@chino.kir.corp.google.com> <20090908214109.GB6481@csn.ul.ie>
+ <alpine.DEB.1.00.0909081527320.26432@chino.kir.corp.google.com> <20090909081631.GB24614@csn.ul.ie>
+Mime-Version: 1.0
+Return-path: <owner-linux-mm@kvack.org>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1252529077; bh=aIQpkK6qTt4qqWvkzcpbriRTEok=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=f4gatiz1sYNYkik+lx8Xm1r+jO+MqMi
+	k/0Btcs1HBPxXlxMtzgcpXeC9f0nWmaFHTmsLCiz3GUogg0dQnmipCg==
+In-Reply-To: <20090909081631.GB24614@csn.ul.ie>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
+Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-mm@kvack.org, linux-numa@vger.kernel.org
-Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+To: Mel Gorman <mel@csn.ul.ie>
+Cc: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, linux-mm@kvack.org, Andrew Morton <akpm@linux-foundation.org>, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Eric Whitney <eric.whitney@hp.com>, Randy Dunlap <randy.dunlap@oracle.com>
 
-PATCH 3/3 hugetlb:  offload [un]registration of sysfs attr to worker thread
+On Wed, 9 Sep 2009, Mel Gorman wrote:
 
-Against:  2.6.31-rc7-mmotm-090827-1651
+> And to beat a dead horse, it does make sense that an application
+> allocating hugepages obey memory policies. It does with dynamic hugepage
+> resizing for example. It should have been done years ago and
+> unfortunately wasn't but it's not the first time that the behaviour of
+> hugepages differed from the core VM.
+> 
 
-This patch offloads the registration and unregistration of per node
-hstate sysfs attributes to a worker thread rather than attempt the
-allocation/attachment or detachment/freeing of the attributes in 
-the context of the memory hotplug handler.
+I agree completely, I'm certainly not defending the current implementation 
+as a sound design and I too would have preferred that it have done the 
+same as Lee's patchset from the very beginning.  The issue I'm raising is 
+that while we both agree the current behavior is suboptimal and confusing, 
+it is the long-standing kernel behavior.  There are applications out there 
+that are written to allocate and free hugepages and now changing the pool 
+from which they can allocate or free to could be problematic.
 
-N.B.,  Only tested build, boot, libhugetlbfs regression.
-       i.e., no memory hotplug testing.
+I'm personally fine with the breakage since I'm aware of this discussion 
+and can easily fix it in userspace.  I'm more concerned about others 
+leaking hugepages or having their boot scripts break because they are 
+allocating far fewer hugepages than before.  The documentation 
+(Documentation/vm/hugetlbpage.txt) has always said 
+/proc/sys/vm/nr_hugepaegs affects hugepages on a system level and now that 
+it's changed, I think it should be done explicitly with a new flag than 
+implicitly.
 
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Would you explain why introducing a new mempolicy flag, MPOL_F_HUGEPAGES, 
+and only using the new behavior when this is set would be inconsistent or 
+inadvisible?  Since this is a new behavior that will differ from the 
+long-standing default, it seems like it warrants a new mempolicy flag to 
+avoid all userspace breakage and make hugepage allocation and freeing with 
+an underlying mempolicy explicit.
 
- drivers/base/node.c  |   34 ++++++++++++++++++++++++++++------
- include/linux/node.h |    5 +++++
- 2 files changed, 33 insertions(+), 6 deletions(-)
+This would address your audience that have been (privately) emailing you 
+while confused about why the hugepages being allocated from a global 
+tunable wouldn't be confined to their mempolicy.
 
-Index: linux-2.6.31-rc7-mmotm-090827-1651/include/linux/node.h
-===================================================================
---- linux-2.6.31-rc7-mmotm-090827-1651.orig/include/linux/node.h	2009-09-09 11:57:37.000000000 -0400
-+++ linux-2.6.31-rc7-mmotm-090827-1651/include/linux/node.h	2009-09-09 11:57:39.000000000 -0400
-@@ -21,9 +21,14 @@
- 
- #include <linux/sysdev.h>
- #include <linux/cpumask.h>
-+#include <linux/workqueue.h>
- 
- struct node {
- 	struct sys_device	sysdev;
-+
-+#ifdef CONFIG_MEMORY_HOTPLUG_SPARSE
-+	struct work_struct	node_work;
-+#endif
- };
- 
- struct memory_block;
-Index: linux-2.6.31-rc7-mmotm-090827-1651/drivers/base/node.c
-===================================================================
---- linux-2.6.31-rc7-mmotm-090827-1651.orig/drivers/base/node.c	2009-09-09 11:57:39.000000000 -0400
-+++ linux-2.6.31-rc7-mmotm-090827-1651/drivers/base/node.c	2009-09-09 11:57:39.000000000 -0400
-@@ -390,6 +390,20 @@ static int link_mem_sections(int nid)
-  * Handle per node hstate attribute [un]registration on transistions
-  * to/from memoryless state.
-  */
-+static void node_hugetlb_work(struct work_struct *work)
-+{
-+	struct node *node = container_of(work, struct node, node_work);
-+
-+	if (node_state(node->sysdev.id, N_HIGH_MEMORY))
-+		hugetlb_register_node(node);
-+	else
-+		hugetlb_unregister_node(node);
-+}
-+
-+static void init_node_hugetlb_work(int nid)
-+{
-+	INIT_WORK(&node_devices[nid].node_work, node_hugetlb_work);
-+}
- 
- static int node_memory_callback(struct notifier_block *self,
- 				unsigned long action, void *arg)
-@@ -398,14 +412,16 @@ static int node_memory_callback(struct n
- 	int nid = mnb->status_change_nid;
- 
- 	switch (action) {
--	case MEM_ONLINE:    /* memory successfully brought online */
-+	case MEM_ONLINE:
-+	case MEM_OFFLINE:
-+		/*
-+		 * offload per node hstate[un]registration to work thread
-+		 * when transitioning to/from memoryless state.
-+		 */
- 		if (nid != NUMA_NO_NODE)
--			hugetlb_register_node(&node_devices[nid]);
--		break;
--	case MEM_OFFLINE:   /* or offline */
--		if (nid != NUMA_NO_NODE)
--			hugetlb_unregister_node(&node_devices[nid]);
-+			schedule_work(&node_devices[nid].node_work);
- 		break;
-+
- 	case MEM_GOING_ONLINE:
- 	case MEM_GOING_OFFLINE:
- 	case MEM_CANCEL_ONLINE:
-@@ -424,6 +440,9 @@ static inline int node_memory_callback(s
- {
- 	return NOTIFY_OK;
- }
-+
-+static void init_node_hugetlb_work(int nid) { }
-+
- #endif /* CONFIG_MEMORY_HOTPLUG_SPARSE */
- 
- int register_one_node(int nid)
-@@ -448,6 +467,9 @@ int register_one_node(int nid)
- 
- 		/* link memory sections under this node */
- 		error = link_mem_sections(nid);
-+
-+		/* initialize work queue for memory hot plug */
-+		init_node_hugetlb_work(nid);
- 	}
- 
- 	return error;
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
