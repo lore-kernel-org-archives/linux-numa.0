@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH 1/3] hugetlb:  use only nodes with memory for huge pages
-Date: Wed, 09 Sep 2009 12:32:11 -0400
-Message-ID: <20090909163211.12963.40411.sendpatchset@localhost.localdomain>
+Subject: [PATCH 2/3] hugetlb:  handle memory hot-plug events
+Date: Wed, 09 Sep 2009 12:32:17 -0400
+Message-ID: <20090909163217.12963.5606.sendpatchset@localhost.localdomain>
 References: <20090909163127.12963.612.sendpatchset@localhost.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20090909163127.12963.612.sendpatchset@localhost.localdomain>
@@ -13,170 +13,153 @@ Content-Transfer-Encoding: 7bit
 To: linux-mm@kvack.org, linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-PATCH 1/3  hugetlb:  use only nodes with memory
+PATCH 2/3 hugetlb:  per node attributes -- handle memory hot plug
 
 Against:  2.6.31-rc7-mmotm-090827-1651
 
-Register per node hstate sysfs attributes only for nodes with
-memory.  Suggested by David Rientjes.
+Register per node hstate attributes only for nodes with memory.
 
-A subsequent patch will handle adding/removing of per node hstate
-sysfs attributes when nodes transition to/from memoryless state
-via memory hotplug.
+With Memory Hotplug, memory can be added to a memoryless node and
+a node with memory can become memoryless.  Therefore, add a memory
+on/off-line notifier callback to [un]register a node's attributes
+on transition to/from memoryless state.
 
-NOTE:  this patch has not been tested with memoryless nodes.
+N.B.,  Only tested build, boot, libhugetlbfs regression.
+       i.e., no memory hotplug testing.
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
- Documentation/vm/hugetlbpage.txt |   12 ++++++------
- mm/hugetlb.c                     |   38 +++++++++++++++++++++++---------------
- 2 files changed, 29 insertions(+), 21 deletions(-)
+ Documentation/vm/hugetlbpage.txt |    7 ++--
+ drivers/base/node.c              |   56 ++++++++++++++++++++++++++++++++++-----
+ 2 files changed, 54 insertions(+), 9 deletions(-)
 
-Index: linux-2.6.31-rc7-mmotm-090827-1651/mm/hugetlb.c
+Index: linux-2.6.31-rc7-mmotm-090827-1651/drivers/base/node.c
 ===================================================================
---- linux-2.6.31-rc7-mmotm-090827-1651.orig/mm/hugetlb.c	2009-09-09 11:57:37.000000000 -0400
-+++ linux-2.6.31-rc7-mmotm-090827-1651/mm/hugetlb.c	2009-09-09 11:57:38.000000000 -0400
-@@ -942,14 +942,14 @@ static void return_unused_surplus_pages(
+--- linux-2.6.31-rc7-mmotm-090827-1651.orig/drivers/base/node.c	2009-09-09 11:57:37.000000000 -0400
++++ linux-2.6.31-rc7-mmotm-090827-1651/drivers/base/node.c	2009-09-09 11:57:39.000000000 -0400
+@@ -180,11 +180,12 @@ static SYSDEV_ATTR(distance, S_IRUGO, no
+ /*
+  * hugetlbfs per node attributes registration interface:
+  * When/if hugetlb[fs] subsystem initializes [sometime after this module],
+- * it will register it's per node attributes for all nodes on-line at that
+- * point.  It will also call register_hugetlbfs_with_node(), below, to
++ * it will register it's per node attributes for all on-line nodes with
++ * memory.  It will also call register_hugetlbfs_with_node(), below, to
+  * register it's attribute registration functions with this node driver.
+  * Once these hooks have been initialized, the node driver will call into
+- * the hugetlb module to [un]register attributes for hot-plugged nodes.
++ * the hugetlb module to [un]register attributes for hot-plugged nodes
++ * with memory and transitions to/from memoryless state.
+  */
+ NODE_REGISTRATION_FUNC __hugetlb_register_node;
+ NODE_REGISTRATION_FUNC __hugetlb_unregister_node;
+@@ -231,7 +232,9 @@ int register_node(struct node *node, int
+ 		sysdev_create_file(&node->sysdev, &attr_distance);
+ 
+ 		scan_unevictable_register_node(node);
+-		hugetlb_register_node(node);
++
++		if (node_state(node->sysdev.id, N_HIGH_MEMORY))
++			hugetlb_register_node(node);
+ 	}
+ 	return error;
+ }
+@@ -252,7 +255,7 @@ void unregister_node(struct node *node)
+ 	sysdev_remove_file(&node->sysdev, &attr_distance);
+ 
+ 	scan_unevictable_unregister_node(node);
+-	hugetlb_unregister_node(node);
++	hugetlb_unregister_node(node);		/* no-op, if memoryless node */
+ 
+ 	sysdev_unregister(&node->sysdev);
+ }
+@@ -382,8 +385,45 @@ static int link_mem_sections(int nid)
+ 	}
+ 	return err;
+ }
++
++/*
++ * Handle per node hstate attribute [un]registration on transistions
++ * to/from memoryless state.
++ */
++
++static int node_memory_callback(struct notifier_block *self,
++				unsigned long action, void *arg)
++{
++	struct memory_notify *mnb = arg;
++	int nid = mnb->status_change_nid;
++
++	switch (action) {
++	case MEM_ONLINE:    /* memory successfully brought online */
++		if (nid != NUMA_NO_NODE)
++			hugetlb_register_node(&node_devices[nid]);
++		break;
++	case MEM_OFFLINE:   /* or offline */
++		if (nid != NUMA_NO_NODE)
++			hugetlb_unregister_node(&node_devices[nid]);
++		break;
++	case MEM_GOING_ONLINE:
++	case MEM_GOING_OFFLINE:
++	case MEM_CANCEL_ONLINE:
++	case MEM_CANCEL_OFFLINE:
++	default:
++		break;
++	}
++
++	return NOTIFY_OK;
++}
+ #else
+ static int link_mem_sections(int nid) { return 0; }
++
++static inline int node_memory_callback(struct notifier_block *self,
++				unsigned long action, void *arg)
++{
++	return NOTIFY_OK;
++}
+ #endif /* CONFIG_MEMORY_HOTPLUG_SPARSE */
+ 
+ int register_one_node(int nid)
+@@ -497,13 +537,17 @@ static int node_states_init(void)
+ 	return err;
+ }
+ 
++#define NODE_CALLBACK_PRI	2	/* lower than SLAB */
+ static int __init register_node_type(void)
+ {
+ 	int ret;
+ 
+ 	ret = sysdev_class_register(&node_class);
+-	if (!ret)
++	if (!ret) {
+ 		ret = node_states_init();
++		hotplug_memory_notifier(node_memory_callback,
++					NODE_CALLBACK_PRI);
++	}
  
  	/*
- 	 * We want to release as many surplus pages as possible, spread
--	 * evenly across all nodes. Iterate across all nodes until we
--	 * can no longer free unreserved surplus pages. This occurs when
--	 * the nodes with surplus pages have no free pages.
--	 * free_pool_huge_page() will balance the the frees across the
--	 * on-line nodes for us and will handle the hstate accounting.
-+	 * evenly across all nodes with memory. Iterate across these nodes
-+         * until we can no longer free unreserved surplus pages. This occurs
-+	 * when the nodes with surplus pages have no free pages.
-+	 * free_pool_huge_page() will balance the the freed pages across the
-+	 * on-line nodes with memory and will handle the hstate accounting.
- 	 */
- 	while (nr_pages--) {
--		if (!free_pool_huge_page(h, &node_online_map, 1))
-+		if (!free_pool_huge_page(h, &node_states[N_HIGH_MEMORY], 1))
- 			break;
- 	}
- }
-@@ -1053,7 +1053,7 @@ static struct page *alloc_huge_page(stru
- int __weak alloc_bootmem_huge_page(struct hstate *h)
- {
- 	struct huge_bootmem_page *m;
--	int nr_nodes = nodes_weight(node_online_map);
-+	int nr_nodes = nodes_weight(node_states[N_HIGH_MEMORY]);
- 
- 	while (nr_nodes) {
- 		void *addr;
-@@ -1114,7 +1114,8 @@ static void __init hugetlb_hstate_alloc_
- 		if (h->order >= MAX_ORDER) {
- 			if (!alloc_bootmem_huge_page(h))
- 				break;
--		} else if (!alloc_fresh_huge_page(h, &node_online_map))
-+		} else if (!alloc_fresh_huge_page(h,
-+					 &node_states[N_HIGH_MEMORY]))
- 			break;
- 	}
- 	h->max_huge_pages = i;
-@@ -1165,7 +1166,7 @@ static void try_to_free_low(struct hstat
- 		return;
- 
- 	if (!nodes_allowed)
--		nodes_allowed = &node_online_map;
-+		nodes_allowed = &node_states[N_HIGH_MEMORY];
- 
- 	for (i = 0; i < MAX_NUMNODES; ++i) {
- 		struct page *page, *next;
-@@ -1268,7 +1269,7 @@ static unsigned long set_max_huge_pages(
- 		printk(KERN_WARNING "%s unable to allocate nodes allowed mask "
- 			"for huge page allocation.  Falling back to default.\n",
- 			current->comm);
--		nodes_allowed = &node_online_map;
-+		nodes_allowed = &node_states[N_HIGH_MEMORY];
- 	}
- 
- 	/*
-@@ -1331,7 +1332,7 @@ static unsigned long set_max_huge_pages(
- out:
- 	ret = persistent_huge_pages(h);
- 	spin_unlock(&hugetlb_lock);
--	if (nodes_allowed != &node_online_map)
-+	if (nodes_allowed != &node_states[N_HIGH_MEMORY])
- 		kfree(nodes_allowed);
- 	return ret;
- }
-@@ -1560,7 +1561,7 @@ void hugetlb_unregister_node(struct node
- 	struct node_hstate *nhs = &node_hstates[node->sysdev.id];
- 
- 	if (!nhs->hugepages_kobj)
--		return;
-+		return;		/* no hstate attributes */
- 
- 	for_each_hstate(h)
- 		if (nhs->hstate_kobjs[h - hstates]) {
-@@ -1572,6 +1573,10 @@ void hugetlb_unregister_node(struct node
- 	nhs->hugepages_kobj = NULL;
- }
- 
-+/*
-+ * Unregister hstate sysfs attributes from all nodes that have them.
-+ * Visit all possible node ids up to maximum node id seen [nr_node_ids].
-+ */
- static void hugetlb_unregister_all_nodes(void)
- {
- 	int nid;
-@@ -1610,11 +1615,14 @@ void hugetlb_register_node(struct node *
- 	}
- }
- 
-+/*
-+ * register hstate sysfs attributes for each on-line node with memory
-+ */
- static void hugetlb_register_all_nodes(void)
- {
- 	int nid;
- 
--	for (nid = 0; nid < nr_node_ids; nid++) {
-+	for_each_node_state(nid, N_HIGH_MEMORY) {
- 		struct node *node = &node_devices[nid];
- 		if (node->sysdev.id == nid)
- 			hugetlb_register_node(node);
-@@ -1704,8 +1712,8 @@ void __init hugetlb_add_hstate(unsigned
- 	h->free_huge_pages = 0;
- 	for (i = 0; i < MAX_NUMNODES; ++i)
- 		INIT_LIST_HEAD(&h->hugepage_freelists[i]);
--	h->next_nid_to_alloc = first_node(node_online_map);
--	h->next_nid_to_free = first_node(node_online_map);
-+	h->next_nid_to_alloc = first_node(node_states[N_HIGH_MEMORY]);
-+	h->next_nid_to_free = first_node(node_states[N_HIGH_MEMORY]);
- 	snprintf(h->name, HSTATE_NAME_LEN, "hugepages-%lukB",
- 					huge_page_size(h)/1024);
- 
+ 	 * Note:  we're not going to unregister the node class if we fail
 Index: linux-2.6.31-rc7-mmotm-090827-1651/Documentation/vm/hugetlbpage.txt
 ===================================================================
---- linux-2.6.31-rc7-mmotm-090827-1651.orig/Documentation/vm/hugetlbpage.txt	2009-09-09 11:57:37.000000000 -0400
-+++ linux-2.6.31-rc7-mmotm-090827-1651/Documentation/vm/hugetlbpage.txt	2009-09-09 11:57:38.000000000 -0400
-@@ -90,11 +90,11 @@ huge page pool to 20, allocating or free
- On a NUMA platform, the kernel will attempt to distribute the huge page pool
- over all the set of allowed nodes specified by the NUMA memory policy of the
- task that modifies nr_hugepages.  The default for the allowed nodes--when the
--task has default memory policy--is all on-line nodes.  Allowed nodes with
--insufficient available, contiguous memory for a huge page will be silently
--skipped when allocating persistent huge pages.  See the discussion below of
--the interaction of task memory policy, cpusets and per node attributes with
--the allocation and freeing of persistent huge pages.
-+task has default memory policy--is all on-line nodes with memory.  Allowed
-+nodes with insufficient available, contiguous memory for a huge page will be
-+silently skipped when allocating persistent huge pages.  See the discussion
-+below of the interaction of task memory policy, cpusets and per node attributes
-+with the allocation and freeing of persistent huge pages.
- 
- The success or failure of huge page allocation depends on the amount of
- physically contiguous memory that is present in system at the time of the
-@@ -222,7 +222,7 @@ used.  The effect on persistent huge pag
-    without first moving to a cpuset that contains all of the desired nodes.
- 
- 6) Boot-time huge page allocation attempts to distribute the requested number
--   of huge pages over all on-lines nodes.
-+   of huge pages over all on-lines nodes with memory.
- 
+--- linux-2.6.31-rc7-mmotm-090827-1651.orig/Documentation/vm/hugetlbpage.txt	2009-09-09 11:57:38.000000000 -0400
++++ linux-2.6.31-rc7-mmotm-090827-1651/Documentation/vm/hugetlbpage.txt	2009-09-09 11:57:39.000000000 -0400
+@@ -227,7 +227,8 @@ used.  The effect on persistent huge pag
  Per Node Hugepages Attributes
  
+ A subset of the contents of the root huge page control directory in sysfs,
+-described above, has been replicated under each "node" system device in:
++described above, will be replicated under each the system device of each
++NUMA node with memory in:
+ 
+ 	/sys/devices/system/node/node[0-9]*/hugepages/
+ 
+@@ -248,8 +249,8 @@ pages on the parent node will be adjuste
+ resources exist, regardless of the task's mempolicy or cpuset constraints.
+ 
+ Note that the number of overcommit and reserve pages remain global quantities,
+-as we don't know until fault time, when the faulting task's mempolicy is applied,
+-from which node the huge page allocation will be attempted.
++as we don't know until fault time, when the faulting task's mempolicy is
++applied, from which node the huge page allocation will be attempted.
+ 
+ 
+ Using Huge Pages:
