@@ -1,62 +1,110 @@
-From: David Rientjes <rientjes@google.com>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
 Subject: Re: [PATCH 3/6] hugetlb:  introduce alloc_nodemask_of_node
-Date: Thu, 10 Sep 2009 16:43:48 -0700 (PDT)
-Message-ID: <alpine.DEB.1.00.0909101638290.27541@chino.kir.corp.google.com>
-References: <20090909163127.12963.612.sendpatchset@localhost.localdomain> <20090909163146.12963.79545.sendpatchset@localhost.localdomain> <20090910160541.9f902126.akpm@linux-foundation.org> <alpine.DEB.1.00.0909101614060.25078@chino.kir.corp.google.com>
- <20090910163641.9ebaa601.akpm@linux-foundation.org>
+Date: Fri, 11 Sep 2009 09:11:24 -0400
+Message-ID: <1252674684.4392.222.camel@useless.americas.hpqcorp.net>
+References: <20090909163127.12963.612.sendpatchset@localhost.localdomain>
+	 <20090909163146.12963.79545.sendpatchset@localhost.localdomain>
+	 <20090910160541.9f902126.akpm@linux-foundation.org>
 Mime-Version: 1.0
-Return-path: <owner-linux-mm@kvack.org>
-DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1252626236; bh=x8cIihLvbiQby3elwoYJZcp4GWE=;
-	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
-	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=VHEpQpnQh/clSkI5kgS56INENaLOs3k
-	fabPsriAICIalFQUFDnppKPnMJw2X5vJWhusMevic+6pS4k0ov4y8iw==
-In-Reply-To: <20090910163641.9ebaa601.akpm@linux-foundation.org>
-Sender: owner-linux-mm@kvack.org
-List-Id: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
+Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <20090910160541.9f902126.akpm@linux-foundation.org>
+Sender: linux-numa-owner@vger.kernel.org
+List-ID: <linux-numa.vger.kernel.org>
+Content-Type: text/plain; charset="us-ascii"
 To: Andrew Morton <akpm@linux-foundation.org>
-Cc: lee.schermerhorn@hp.com, linux-mm@kvack.org, linux-numa@vger.kernel.org, mel@csn.ul.ie, randy.dunlap@oracle.com, nacc@us.ibm.com, agl@us.ibm.com, apw@canonical.com, eric.whitney@hp.com
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, mel@csn.ul.ie, randy.dunlap@oracle.com, nacc@us.ibm.com, rientjes@google.com, agl@us.ibm.com, apw@canonical.com, eric.whitney@hp.com
 
-On Thu, 10 Sep 2009, Andrew Morton wrote:
-
-> > > alloc_nodemask_of_node() has no callers, so I can think of a good fix
-> > > for these problems.  If it _did_ have a caller then I might ask "can't
-> > > we fix this by moving alloc_nodemask_of_node() into the .c file".  But
-> > > it doesn't so I can't.
-> > > 
+On Thu, 2009-09-10 at 16:05 -0700, Andrew Morton wrote:
+> On Wed, 09 Sep 2009 12:31:46 -0400
+> Lee Schermerhorn <lee.schermerhorn@hp.com> wrote:
+> 
+> > [PATCH 3/6] - hugetlb:  introduce alloc_nodemask_of_node()
 > > 
-> > It gets a caller in patch 5 of the series in set_max_huge_pages().
+> > Against:  2.6.31-rc7-mmotm-090827-1651
+> > 
+> > New in V5 of series
+> > 
+> > V6: + rename 'init_nodemask_of_nodes()' to 'init_nodemask_of_node()'
+> >     + redefine init_nodemask_of_node() as static inline fcn
+> >     + move this patch back 1 in series
+> > 
+> > Introduce nodemask macro to allocate a nodemask and 
+> > initialize it to contain a single node, using the macro
+> > init_nodemask_of_node() factored out of the nodemask_of_node()
+> > macro.
+> > 
+> > alloc_nodemask_of_node() coded as a macro to avoid header
+> > dependency hell.
+> > 
+> > This will be used to construct the huge pages "nodes_allowed"
+> > nodemask for a single node when basing nodes_allowed on a
+> > preferred/local mempolicy or when a persistent huge page
+> > pool page count is modified via a per node sysfs attribute.
+> > 
+> > ...
+> >
+> > +/*
+> > + * returns pointer to kmalloc()'d nodemask initialized to contain the
+> > + * specified node.  Caller must free with kfree().
+> > + */
+> > +#define alloc_nodemask_of_node(node)					\
+> > +({									\
+> > +	typeof(_unused_nodemask_arg_) *nmp;				\
+> > +	nmp = kmalloc(sizeof(*nmp), GFP_KERNEL);			\
+> > +	if (nmp)							\
+> > +		init_nodemask_of_node(nmp, (node));			\
+> > +	nmp;								\
+> > +})
 > 
-> ooh, there it is.
+> All right, I give up.  What's with this `typeof(_unused_nodemask_arg_)'
+> stuff?
+
+You got me.  I would have used a bar nodemask_t, but I was following the
+style of the nodemask_of_node() in the same header.
+
 > 
-> So alloc_nodemask_of_node() could be moved into mm/hugetlb.c.
 > 
+> Was there a reason why this had to be implemented as a macro.
 
-We discussed that, but the consensus was that it specific to mempolicies 
-not hugepages.  Perhaps someday it will gain another caller.
+> One
+> which evaluates its arg either one or zero times, btw?
 
-> > My early criticism of both alloc_nodemask_of_node() and 
-> > alloc_nodemask_of_mempolicy() was that for small CONFIG_NODES_SHIFT (say, 
-> > 6 or less, which covers all defconfigs except ia64), it is perfectly 
-> > reasonable to allocate 64 bytes on the stack in the caller.
+Well, one, unless the alloc fails.  
+
 > 
-> Spose so.  But this stuff is only called when userspace reconfigures
-> via sysfs, so it'll be low bandwidth (one sincerely hopes).
+> hm.  "to avoid header dependency hell".  What hell?  Self-inflicted?
+
+Well, I tried to make it a static inline function, but nodemask.h gets
+included, indirectly, in various places where, e.g., kmalloc() is not
+defined.  I tried including slab.h, but that had problems with other
+missing definitions.  I didn't want to end up with the entire
+include/linux directory included in nodemask.h.
+
+I would have put it in a .c file, but there is no, e.g., nodemask.c.
+Guess I could have created alloc_bitmap_of_bit() in bitmap.c with a
+wrapper in nodemask.h.  Would that be preferable?
+
 > 
+> alloc_nodemask_of_node() has no callers, so I can think of a good fix
+> for these problems.  If it _did_ have a caller then I might ask "can't
+> we fix this by moving alloc_nodemask_of_node() into the .c file".  But
+> it doesn't so I can't.
 
-True, but order-0 GFP_KERNEL allocations will loop forever in the page 
-allocator and kill off tasks if it can't allocate memory.  That wouldn't 
-necessarily be a cause for concern other than the fact that this tunable 
-is already frequently written when memory is low to reclaim pages.
+This patch was a later addition.  The function is used by the following
+patch.   Originally, I had a private function in hugetlb.c that
+kmalloc()'d and initialized the nodes_allowed mask.  Mel suggested that
+I use the generic nodemask_of_node().  That didn't have the semantics I
+wanted, so I created this variant.
 
- [ If we're really tailoring it only for its current use case, though, the 
-   stack could easily support even NODES_SHIFT of 10. ]
+> 
+> It's a bit rude to assume that the caller wanted to use GFP_KERNEL.
 
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+I can add a gfp_t parameter to the macro, but I'll still need to select
+value in the caller.  Do you have a suggested alternative to GFP_KERNEL
+[for both here and in alloc_nodemask_of_mempolicy()]?  We certainly
+don't want to loop forever, killing off tasks, as David mentioned.
+Silently failing is OK.  We handle that.
+
+Lee
+
