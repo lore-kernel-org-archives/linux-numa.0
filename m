@@ -1,51 +1,58 @@
-From: Mel Gorman <mel@csn.ul.ie>
-Subject: Re: [PATCH 6/6] hugetlb:  update hugetlb documentation for
-	mempolicy based management.
-Date: Tue, 15 Sep 2009 12:48:45 +0100
-Message-ID: <20090915114844.GA31840@csn.ul.ie>
-References: <20090908214109.GB6481@csn.ul.ie> <alpine.DEB.1.00.0909081527320.26432@chino.kir.corp.google.com> <20090909081631.GB24614@csn.ul.ie> <alpine.DEB.1.00.0909091335050.7764@chino.kir.corp.google.com> <20090910122641.GA31153@csn.ul.ie> <alpine.DEB.1.00.0909111507540.22083@chino.kir.corp.google.com> <20090914133329.GC11778@csn.ul.ie> <1252937748.17132.111.camel@useless.americas.hpqcorp.net> <20090914154112.GD11778@csn.ul.ie> <alpine.DEB.1.00.0909141214170.14000@chino.kir.corp.google.com>
-Mime-Version: 1.0
-Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <alpine.DEB.1.00.0909141214170.14000@chino.kir.corp.google.com>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
+From: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Subject: [PATCH 0/11] hugetlb: V7 constrain allocation/free based on task mempolicy
+Date: Tue, 15 Sep 2009 16:43:27 -0400
+Message-ID: <20090915204327.4828.4349.sendpatchset@localhost.localdomain>
+Return-path: <owner-linux-mm@kvack.org>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: David Rientjes <rientjes@google.com>
-Cc: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, linux-mm@kvack.org, Andrew Morton <akpm@linux-foundation.org>, Nishanth Aravamudan <nacc@us.ibm.com>, linux-numa@vger.kernel.org, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Eric Whitney <eric.whitney@hp.com>, Randy Dunlap <randy.dunlap@oracle.com>
+To: linux-mm@kvack.org, linux-numa@vger.kernel.org
+Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Mon, Sep 14, 2009 at 12:15:43PM -0700, David Rientjes wrote:
-> On Mon, 14 Sep 2009, Mel Gorman wrote:
-> 
-> > > > > > diff --git a/mm/hugetlb.c b/mm/hugetlb.c
-> > > > > > index 83decd6..68abef0 100644
-> > > > > > --- a/mm/hugetlb.c
-> > > > > > +++ b/mm/hugetlb.c
-> > > > > > @@ -1244,6 +1244,7 @@ static int adjust_pool_surplus(struct hstate *h, nodemask_t *nodes_allowed,
-> > > > > >  	return ret;
-> > > > > >  }
-> > > > > >  
-> > > > > > +#define NUMA_NO_NODE_OBEY_MEMPOLICY (-2)
-> > > 
-> > > How about defining NUMA_NO_NODE_OBEY_MEMPOLICY as (NUMA_NO_NODE - 1)
-> > > just to ensure that it's different.  Not sure it's worth an enum at this
-> > > point.  NUMA_NO_NODE_OBEY_MEMPOLICY is private to hugetlb at this time.
-> > > 
-> > 
-> > That seems reasonable.
-> > 
-> 
-> If the nodemask allocation is moved to the sysctl handler and nodemask_t 
-> is passed into set_max_huge_pages() instead of nid, you don't need 
-> NUMA_NO_NODE_OBEY_MEMPOLICY at all, though.
-> 
+PATCH 0/11 hugetlb: numa control of persistent huge pages alloc/free
 
-Very likely. When V7 comes out, I'll spin a patch for that and see what
-it looks like if Lee doesn't beat me to it.
+Against:  2.6.31-mmotm-090914-0157
 
+This is V7 of a series of patches to provide control over the location
+of the allocation and freeing of persistent huge pages on a NUMA
+platform.   Please consider [at least patches 1-8] for merging into mmotm.
 
--- 
-Mel Gorman
-Part-time Phd Student                          Linux Technology Center
-University of Limerick                         IBM Dublin Software Lab
+This series uses two mechanisms to constrain the nodes from which
+persistent huge pages are allocated:  1) the task NUMA mempolicy of
+the task modifying  a new sysctl "nr_hugepages_mempolicy" [patch 8],
+based on a suggestion by Mel Gorman; and 2) a subset of the hugepages
+hstate sysfs attributes have been added [in V4] to each node system
+device under:
+
+	/sys/devices/node/node[0-9]*/hugepages.
+
+The per node attibutes allow direct assignment of a huge page
+count on a specific node, regardless of the task's mempolicy or
+cpuset constraints.
+
+V5 addressed review comments -- changes described in patch descriptions.
+
+V6 addressed more review comments, described in the patches.
+
+V6 also included a 3 patch series that implements an enhancement suggested
+by David Rientjes:   the default huge page nodes allowed mask will be the
+nodes with memory rather than all on-line nodes and we will allocate per
+node hstate attributes only for nodes with memory.  This requires that we
+register a memory on/off-line notifier and [un]register the attributes on
+transitions to/from memoryless state.
+
+V7 addresses review comments,, described in the patches, and includes a
+new patch, originally from Mel Gorman, to define a new vm sysctl and
+sysfs global hugepages attribute "nr_hugepages_mempolicy" rather than
+apply mempolicy contraints to pool adujstments via the pre-existing
+"nr_hugepages".  The 3 patches to restrict hugetlb to visiting only
+nodes with memory and to add/remove per node hstate attributes on
+memory hotplug complete V7.
+
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
