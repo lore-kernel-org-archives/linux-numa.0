@@ -1,112 +1,139 @@
-From: David Rientjes <rientjes@google.com>
-Subject: Re: [PATCH 1/11] hugetlb:  rework hstate_next_node_* functions
-Date: Tue, 22 Sep 2009 13:13:26 -0700 (PDT)
-Message-ID: <alpine.DEB.1.00.0909221310390.24191@chino.kir.corp.google.com>
-References: <20090915204327.4828.4349.sendpatchset@localhost.localdomain> <20090915204333.4828.47722.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0909221100000.10595@chino.kir.corp.google.com> <1253650095.4973.12.camel@useless.americas.hpqcorp.net>
+From: Deepti Kalra <deepti.kalra@in.ibm.com>
+Subject: Is this Numa Issue ??
+Date: Wed, 23 Sep 2009 23:19:28 +0530
+Message-ID: <OF71322083.4E6DFE5C-ON6525763A.0061FD61-6525763A.00621B0B@in.ibm.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1253650413; bh=420XL2vhPLZwJ6Tz81ygEFivgFU=;
-	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
-	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=Xz7QL5Xwr9w4A0sPOTgRdpXmOuCCwvz
-	0zn3YbfdzQxhNsSj9V3EoVaqHN0SWw7Mzg+/5QDCQN8Rk9aSVXHNDHA==
-In-Reply-To: <1253650095.4973.12.camel@useless.americas.hpqcorp.net>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+To: linux-numa@vger.kernel.org
 
-On Tue, 22 Sep 2009, Lee Schermerhorn wrote:
+Dear All,
 
-> > >  static int hstate_next_node_to_alloc(struct hstate *h)
-> > >  {
-> > > -	int next_nid;
-> > > -	next_nid = next_node(h->next_nid_to_alloc, node_online_map);
-> > > -	if (next_nid == MAX_NUMNODES)
-> > > -		next_nid = first_node(node_online_map);
-> > > +	int nid, next_nid;
-> > > +
-> > > +	nid = h->next_nid_to_alloc;
-> > > +	next_nid = next_node_allowed(nid);
-> > >  	h->next_nid_to_alloc = next_nid;
-> > > -	return next_nid;
-> > > +	return nid;
-> > >  }
-> > >  
-> > >  static int alloc_fresh_huge_page(struct hstate *h)
-> > 
-> > I thought you had refactored this to drop next_nid entirely since gcc 
-> > optimizes it away?
-> 
-> Looks like I handled that in the subsequent patch.  Probably you had
-> commented about removing next_nid on that patch.
-> 
+Greetings!!
 
-Ah, I see it in 2/11, thanks.
+We have been noticing an issue with Numa2.0 on SLES11. While issuing java
+-version when java initializes some NUMA related things we get several
+following messages
 
-> > > @@ -693,7 +711,7 @@ static int free_pool_huge_page(struct hs
-> > >  	int next_nid;
-> > >  	int ret = 0;
-> > >  
-> > > -	start_nid = h->next_nid_to_free;
-> > > +	start_nid = hstate_next_node_to_free(h);
-> > >  	next_nid = start_nid;
-> > >  
-> > >  	do {
-> > > @@ -715,9 +733,10 @@ static int free_pool_huge_page(struct hs
-> > >  			}
-> > >  			update_and_free_page(h, page);
-> > >  			ret = 1;
-> > > +			break;
-> > >  		}
-> > >  		next_nid = hstate_next_node_to_free(h);
-> > > -	} while (!ret && next_nid != start_nid);
-> > > +	} while (next_nid != start_nid);
-> > >  
-> > >  	return ret;
-> > >  }
-> > > @@ -1028,10 +1047,9 @@ int __weak alloc_bootmem_huge_page(struc
-> > >  		void *addr;
-> > >  
-> > >  		addr = __alloc_bootmem_node_nopanic(
-> > > -				NODE_DATA(h->next_nid_to_alloc),
-> > > +				NODE_DATA(hstate_next_node_to_alloc(h)),
-> > >  				huge_page_size(h), huge_page_size(h), 0);
-> > >  
-> > > -		hstate_next_node_to_alloc(h);
-> > >  		if (addr) {
-> > >  			/*
-> > >  			 * Use the beginning of the huge page to store the
-> > 
-> > Shouldn't that panic if hstate_next_node_to_alloc() returns a memoryless 
-> > node since it uses node_online_map?
-> 
-> Well, the code has always been like this.  And, these allocs shouldn't
-> panic given a memoryless node.  The run time ones don't anyway.  If
-> '_THISNODE' is specified, it'll just fail with a NULL addr, else it's
-> walk the generic zonelist to find the first node that can provide the
-> requested page size.  Of course, we don't want that fallback when
-> populating the pools with persistent huge pages, so we always use the
-> THISNODE flag.
-> 
+map size mismatch; abort
+: No such file or directory
 
-Whether NODE_DATA() exists for a memoryless node is arch-dependent, I 
-think, so the panic I was referring to was a NULL pointer in bootmem.  I 
-think you're safe with the conversion to N_HIGH_MEMORY in patch 9/11 upon 
-further inspection, though.
+With some instrumentation  in Java and Numa we notice that the following is
+causing the issue:
 
-> Having said that, I've only recently started to [try to] create the
-> gigabyte pages on my x86_64 [Shanghai] test system, but haven't been
-> able to allocate any GB pages.  2.6.31 seems to hang early in boot with
-> the command line options:  "hugepagesz=1GB, hugepages=16".  I've got
-> 256GB of memory on this system, so 16GB shouldn't be a problem to find
-> at boot time.  Just started looking at this.
-> 
+These messages are coming off numa API "numa_node_to_cpus"
 
-I can try to reproduce that on one of my systems too, I've never tried it 
-before.
+This api has been changed in numa version 2.0. It has new implementation
+(_v2)
 
-Thanks.
+numa_node_to_cpus api (man page info - converts  a node number to a bitmask
+of CPUs. The user must pass a long enough buffer. If the buffer is not long
+enough errno will be set to ERANGE and -1 returned. On success 0 is
+returned.)  expects following as arguments as far as user is concerned
+node number
+Buffer
+Size of Buffer
+
+numa_node_to_cpus_v1 (original) processed these arguments fine, however
+numa_node_to_cpus_v2 processes these arguments differently to generate
+bitmask of CPU.
+buffer length passed gets multiplied by 8 and passed to
+numa_node_to_cpus(node, struct bitmask* buf) ----> this is v2 signature (2
+args)
+
+So for e.g we pass as array of size 512. The bitmask buf would have size of
+4096 (512*8).
+
+On the other hand the numa code internally does some calculation to
+initialize node cpu mask. This internal calculation is based on sys call "
+sched_getaffinity" return value (In my failing scenario its coming out to
+be 1024). It returns process's CPU affinity mask.
+
+My system has 4 node and 8 CPUs configured.
+
+Now within the numa_node_to_cpus code there is a check if the size of
+buffer passed from the user matches the one returned by the
+sched_getaffinity. This check fails and hence we see "map size mismatch:
+abort" messages coming out on console.
+
+I would like to understand why there is a difference here. Does numva API
+(_v2) expect something different from the user.  For e.g If I match my
+buffer size to 1024 (128*8 instead od 512*8) I do not see these messages.
+Kindly clarify who is at fault here ....
+
+As per numa man page documentation, there is no restriction on the size of
+buffer which should be passed to numa_node_to_cpus api.
+
+
+Testcase to reproduce the problem
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <numa.h>
+
+typedef unsigned long BUF[64];
+
+int numa_exit_on_error = 0;
+
+void node_to_cpus(void)
+{
+        int i;
+        BUF cpubuf;
+        BUF affinityCPUs;
+        int maxnode = numa_max_node();
+        printf("available: %d nodes (0-%d)\n", 1+maxnode, maxnode);
+        for (i = 0; i <= maxnode; i++) {
+                printf("Calling numa_node_to_cpus()\n");
+                printf("Size of BUF is : %d \n",sizeof(BUF));
+                if ( 0 == numa_node_to_cpus(i, cpubuf, sizeof(BUF)) ) {
+                        printf("Calling numa_node_to_cpus() again \n");
+                        if ( 0 == numa_node_to_cpus(i, cpubuf, sizeof(BUF))
+) {
+                        } else {
+                                printf("Got < 0 \n");
+                                numa_error("numa_node_to_cpu");
+                                numa_exit_on_error = 1;
+                                exit(numa_exit_on_error);
+                        }
+                } else {
+                        numa_error("numa_node_to_cpu 0");
+                        numa_exit_on_error = 1;
+                        exit(numa_exit_on_error);
+                }
+        }
+}
+int main()
+{
+        void node_to_cpus();
+        if (numa_available() < 0)
+        {
+            printf("This system does not support NUMA policy\n");
+            numa_error("numa_available");
+            numa_exit_on_error = 1;
+            exit(numa_exit_on_error);
+        }
+        node_to_cpus();
+        return numa_exit_on_error;
+}
+
+I would appreciate an early response as this issue is holding off our work.
+
+Many Thanks!!
+
+Warm Regards,
+Deepti Kalra
+
+IBM Software Labs,
+JTC - Development Team,
+1st Floor, Fortius Block FTP, EPIP Whitefield,
+Bangalore - 560066
+Direct: +91 80 22669287
+Email: deepti.kalra@in.ibm.com
+****************************************
+"The question isn't who is going to let me;
+ it's who is going to stop me."
+
