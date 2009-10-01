@@ -1,139 +1,59 @@
-From: Deepti Kalra <deepti.kalra@in.ibm.com>
-Subject: Is this Numa Issue ??
-Date: Wed, 23 Sep 2009 23:19:28 +0530
-Message-ID: <OF71322083.4E6DFE5C-ON6525763A.0061FD61-6525763A.00621B0B@in.ibm.com>
-Mime-Version: 1.0
+From: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Subject: [PATCH 0/10] hugetlb: V8 numa control of persistent huge pages alloc/free
+Date: Thu, 01 Oct 2009 12:57:21 -0400
+Message-ID: <20091001165721.32248.14861.sendpatchset@localhost.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: linux-mm@kvack.org, linux-numa@vger.kernel.org
+Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, clameter@sgi.com, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-Dear All,
+PATCH 0/10 hugetlb: numa control of persistent huge pages alloc/free
 
-Greetings!!
+Against:  2.6.31-mmotm-090925-1435
 
-We have been noticing an issue with Numa2.0 on SLES11. While issuing java
--version when java initializes some NUMA related things we get several
-following messages
+This is V8 of a series of patches to provide control over the location
+of the allocation and freeing of persistent huge pages on a NUMA
+platform.   Please consider for merging into mmotm.
 
-map size mismatch; abort
-: No such file or directory
+This series uses two mechanisms to constrain the nodes from which
+persistent huge pages are allocated:  1) the task NUMA mempolicy of
+the task modifying  a new sysctl "nr_hugepages_mempolicy", based on
+a suggestion by Mel Gorman; and 2) a subset of the hugepages hstate
+sysfs attributes have been added [in V4] to each node system device
+under:
 
-With some instrumentation  in Java and Numa we notice that the following is
-causing the issue:
+	/sys/devices/node/node[0-9]*/hugepages.
 
-These messages are coming off numa API "numa_node_to_cpus"
+The per node attibutes allow direct assignment of a huge page
+count on a specific node, regardless of the task's mempolicy or
+cpuset constraints.
 
-This api has been changed in numa version 2.0. It has new implementation
-(_v2)
+V5 addressed review comments -- changes described in patch descriptions.
 
-numa_node_to_cpus api (man page info - converts  a node number to a bitmask
-of CPUs. The user must pass a long enough buffer. If the buffer is not long
-enough errno will be set to ERANGE and -1 returned. On success 0 is
-returned.)  expects following as arguments as far as user is concerned
-node number
-Buffer
-Size of Buffer
+V6 addressed more review comments, described in the patches.
 
-numa_node_to_cpus_v1 (original) processed these arguments fine, however
-numa_node_to_cpus_v2 processes these arguments differently to generate
-bitmask of CPU.
-buffer length passed gets multiplied by 8 and passed to
-numa_node_to_cpus(node, struct bitmask* buf) ----> this is v2 signature (2
-args)
+V6 also included a 3 patch series that implements an enhancement suggested
+by David Rientjes:   the default huge page nodes allowed mask will be the
+nodes with memory rather than all on-line nodes and we will allocate per
+node hstate attributes only for nodes with memory.  This requires that we
+register a memory on/off-line notifier and [un]register the attributes on
+transitions to/from memoryless state.
 
-So for e.g we pass as array of size 512. The bitmask buf would have size of
-4096 (512*8).
+V7 addressed review comments, described in the patches, and included a
+new patch, originally from Mel Gorman, to define a new vm sysctl and
+sysfs global hugepages attribute "nr_hugepages_mempolicy" rather than
+apply mempolicy contraints to pool adujstments via the pre-existing
+"nr_hugepages".  The 3 patches to restrict hugetlb to visiting only
+nodes with memory and to add/remove per node hstate attributes on
+memory hotplug completed V7.
 
-On the other hand the numa code internally does some calculation to
-initialize node cpu mask. This internal calculation is based on sys call "
-sched_getaffinity" return value (In my failing scenario its coming out to
-be 1024). It returns process's CPU affinity mask.
-
-My system has 4 node and 8 CPUs configured.
-
-Now within the numa_node_to_cpus code there is a check if the size of
-buffer passed from the user matches the one returned by the
-sched_getaffinity. This check fails and hence we see "map size mismatch:
-abort" messages coming out on console.
-
-I would like to understand why there is a difference here. Does numva API
-(_v2) expect something different from the user.  For e.g If I match my
-buffer size to 1024 (128*8 instead od 512*8) I do not see these messages.
-Kindly clarify who is at fault here ....
-
-As per numa man page documentation, there is no restriction on the size of
-buffer which should be passed to numa_node_to_cpus api.
-
-
-Testcase to reproduce the problem
-
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <numa.h>
-
-typedef unsigned long BUF[64];
-
-int numa_exit_on_error = 0;
-
-void node_to_cpus(void)
-{
-        int i;
-        BUF cpubuf;
-        BUF affinityCPUs;
-        int maxnode = numa_max_node();
-        printf("available: %d nodes (0-%d)\n", 1+maxnode, maxnode);
-        for (i = 0; i <= maxnode; i++) {
-                printf("Calling numa_node_to_cpus()\n");
-                printf("Size of BUF is : %d \n",sizeof(BUF));
-                if ( 0 == numa_node_to_cpus(i, cpubuf, sizeof(BUF)) ) {
-                        printf("Calling numa_node_to_cpus() again \n");
-                        if ( 0 == numa_node_to_cpus(i, cpubuf, sizeof(BUF))
-) {
-                        } else {
-                                printf("Got < 0 \n");
-                                numa_error("numa_node_to_cpu");
-                                numa_exit_on_error = 1;
-                                exit(numa_exit_on_error);
-                        }
-                } else {
-                        numa_error("numa_node_to_cpu 0");
-                        numa_exit_on_error = 1;
-                        exit(numa_exit_on_error);
-                }
-        }
-}
-int main()
-{
-        void node_to_cpus();
-        if (numa_available() < 0)
-        {
-            printf("This system does not support NUMA policy\n");
-            numa_error("numa_available");
-            numa_exit_on_error = 1;
-            exit(numa_exit_on_error);
-        }
-        node_to_cpus();
-        return numa_exit_on_error;
-}
-
-I would appreciate an early response as this issue is holding off our work.
-
-Many Thanks!!
-
-Warm Regards,
-Deepti Kalra
-
-IBM Software Labs,
-JTC - Development Team,
-1st Floor, Fortius Block FTP, EPIP Whitefield,
-Bangalore - 560066
-Direct: +91 80 22669287
-Email: deepti.kalra@in.ibm.com
-****************************************
-"The question isn't who is going to let me;
- it's who is going to stop me."
-
+V8 reorganizes the sysctl and sysfs attribute handlers to default
+the nodes to default or define the nodes_allowed mask up in the
+handlers and pass nodes_allowed [pointer] to set_max_huge_pages().
+This cleanup was suggested by David Rientjes.  V8 also merges Mel
+Gorman's "nr_hugepages_mempolicy" back into the patch to compute
+nodes_allowed from mempolicy.
