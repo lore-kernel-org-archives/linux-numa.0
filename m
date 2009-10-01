@@ -1,168 +1,128 @@
-From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH 10/10] hugetlb:  offload per node attribute registrations
-Date: Thu, 01 Oct 2009 12:59:09 -0400
-Message-ID: <20091001165909.32248.63490.sendpatchset@localhost.localdomain>
+From: Randy Dunlap <randy.dunlap@oracle.com>
+Subject: Re: [PATCH 7/10] hugetlb:  update hugetlb documentation for NUMA
+ controls.
+Date: Thu, 1 Oct 2009 12:47:42 -0700
+Message-ID: <20091001124742.cb6ca371.randy.dunlap@oracle.com>
 References: <20091001165721.32248.14861.sendpatchset@localhost.localdomain>
+	<20091001165851.32248.12538.sendpatchset@localhost.localdomain>
+Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20091001165721.32248.14861.sendpatchset@localhost.localdomain>
+In-Reply-To: <20091001165851.32248.12538.sendpatchset@localhost.localdomain>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: linux-mm@kvack.org, linux-numa@vger.kernel.org
-Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, clameter@sgi.com, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+To: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, clameter@sgi.com, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-[PATCH 10/10] hugetlb:  offload [un]registration of sysfs attr to worker thread
+On Thu, 01 Oct 2009 12:58:51 -0400 Lee Schermerhorn wrote:
 
-Against:  2.6.31-mmotm-090925-1435
+> [PATCH 7/10] hugetlb:  update hugetlb documentation for NUMA controls
+> 
+> Against:  2.6.31-mmotm-090925-1435
+> 
+> 
+> This patch updates the kernel huge tlb documentation to describe the
+> numa memory policy based huge page management.  Additionaly, the patch
+> includes a fair amount of rework to improve consistency, eliminate
+> duplication and set the context for documenting the memory policy
+> interaction.
+> 
+> Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+> Acked-by: David Rientjes <rientjes@google.com>
+> Acked-by: Mel Gorman <mel@csn.ul.ie>
+> 
+>  Documentation/vm/hugetlbpage.txt |  267 ++++++++++++++++++++++++++-------------
+>  1 file changed, 179 insertions(+), 88 deletions(-)
+> 
+> Index: linux-2.6.31-mmotm-090925-1435/Documentation/vm/hugetlbpage.txt
+> ===================================================================
+> --- linux-2.6.31-mmotm-090925-1435.orig/Documentation/vm/hugetlbpage.txt	2009-09-30 15:04:40.000000000 -0400
+> +++ linux-2.6.31-mmotm-090925-1435/Documentation/vm/hugetlbpage.txt	2009-09-30 15:05:22.000000000 -0400
+> @@ -159,6 +163,101 @@ Inside each of these directories, the sa
+>  
+>  which function as described above for the default huge page-sized case.
+>  
+> +
+> +Interaction of Task Memory Policy with Huge Page Allocation/Freeing:
 
-New in V6
+Preferable not to end section "title" with a colon.
 
-V7:  + remove redundant check for memory{ful|less} node from 
-       node_hugetlb_work().  Rely on [added] return from
-       hugetlb_register_node() to differentiate between transitions
-       to/from memoryless state.
+> +
+> +Whether huge pages are allocated and freed via the /proc interface or
+> +the /sysfs interface using the nr_hugepages_mempolicy attribute, the NUMA
+> +nodes from which huge pages are allocated or freed are controlled by the
+> +NUMA memory policy of the task that modifies the nr_hugepages_mempolicy
+> +sysctl or attribute.  When the nr_hugepages attribute is used, mempolicy
+> +is ignored
 
-This patch offloads the registration and unregistration of per node
-hstate sysfs attributes to a worker thread rather than attempt the
-allocation/attachment or detachment/freeing of the attributes in 
-the context of the memory hotplug handler.
+      ignored.
 
-N.B.,  Only tested build, boot, libhugetlbfs regression.
-       i.e., no memory hotplug testing.
+> +
+> +The recommended method to allocate or free huge pages to/from the kernel
+> +huge page pool, using the nr_hugepages example above, is:
+> +
+> +    numactl --interleave <node-list> echo 20 \
+> +				>/proc/sys/vm/nr_hugepages_mempolicy
+> +
+> +or, more succinctly:
+> +
+> +    numactl -m <node-list> echo 20 >/proc/sys/vm/nr_hugepages_mempolicy
+> +
+> +This will allocate or free abs(20 - nr_hugepages) to or from the nodes
+> +specified in <node-list>, depending on whether number of persistent huge pages
+> +is initially less than or greater than 20, respectively.  No huge pages will be
+> +allocated nor freed on any node not included in the specified <node-list>.
+> +
+> +When adjusting the persistent hugepage count via nr_hugepages_mempolicy, any
+> +memory policy mode--bind, preferred, local or interleave--may be used.  The
+> +resulting effect on persistent huge page allocation is as follows:
+> +
+...
+> +
+> +Per Node Hugepages Attributes
+> +
+> +A subset of the contents of the root huge page control directory in sysfs,
+> +described above, has been replicated under each "node" system device in:
+> +
+> +	/sys/devices/system/node/node[0-9]*/hugepages/
+> +
+> +Under this directory, the subdirectory for each supported huge page size
+> +contains the following attribute files:
+> +
+> +	nr_hugepages
+> +	free_hugepages
+> +	surplus_hugepages
+> +
+> +The free_' and surplus_' attribute files are read-only.  They return the number
+> +of free and surplus [overcommitted] huge pages, respectively, on the parent
+> +node.
+> +
+> +The nr_hugepages attribute will return the total number of huge pages on the
 
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+s/will return/returns/  [just a preference]
 
- drivers/base/node.c  |   51 ++++++++++++++++++++++++++++++++++++++++++---------
- include/linux/node.h |    5 +++++
- 2 files changed, 47 insertions(+), 9 deletions(-)
+> +specified node.  When this attribute is written, the number of persistent huge
+> +pages on the parent node will be adjusted to the specified value, if sufficient
+> +resources exist, regardless of the task's mempolicy or cpuset constraints.
+> +
+> +Note that the number of overcommit and reserve pages remain global quantities,
+> +as we don't know until fault time, when the faulting task's mempolicy is
+> +applied, from which node the huge page allocation will be attempted.
+> +
+> +
+> +Using Huge Pages:
 
-Index: linux-2.6.31-mmotm-090925-1435/include/linux/node.h
-===================================================================
---- linux-2.6.31-mmotm-090925-1435.orig/include/linux/node.h	2009-09-30 15:05:20.000000000 -0400
-+++ linux-2.6.31-mmotm-090925-1435/include/linux/node.h	2009-09-30 15:05:58.000000000 -0400
-@@ -21,9 +21,14 @@
- 
- #include <linux/sysdev.h>
- #include <linux/cpumask.h>
-+#include <linux/workqueue.h>
- 
- struct node {
- 	struct sys_device	sysdev;
-+
-+#if defined(CONFIG_MEMORY_HOTPLUG_SPARSE) && defined(CONFIG_HUGETLBFS)
-+	struct work_struct	node_work;
-+#endif
- };
- 
- struct memory_block;
-Index: linux-2.6.31-mmotm-090925-1435/drivers/base/node.c
-===================================================================
---- linux-2.6.31-mmotm-090925-1435.orig/drivers/base/node.c	2009-09-30 15:05:57.000000000 -0400
-+++ linux-2.6.31-mmotm-090925-1435/drivers/base/node.c	2009-09-30 15:05:58.000000000 -0400
-@@ -186,11 +186,14 @@ static SYSDEV_ATTR(distance, S_IRUGO, no
- static node_registration_func_t __hugetlb_register_node;
- static node_registration_func_t __hugetlb_unregister_node;
- 
--static inline void hugetlb_register_node(struct node *node)
-+static inline bool hugetlb_register_node(struct node *node)
- {
- 	if (__hugetlb_register_node &&
--			node_state(node->sysdev.id, N_HIGH_MEMORY))
-+			node_state(node->sysdev.id, N_HIGH_MEMORY)) {
- 		__hugetlb_register_node(node);
-+		return true;
-+	}
-+	return false;
- }
- 
- static inline void hugetlb_unregister_node(struct node *node)
-@@ -387,10 +390,31 @@ static int link_mem_sections(int nid)
- 	return err;
- }
- 
-+#ifdef CONFIG_HUGETLBFS
- /*
-  * Handle per node hstate attribute [un]registration on transistions
-  * to/from memoryless state.
-  */
-+static void node_hugetlb_work(struct work_struct *work)
-+{
-+	struct node *node = container_of(work, struct node, node_work);
-+
-+	/*
-+	 * We only get here when a node transitions to/from memoryless state.
-+	 * We can detect which transition occurred by examining whether the
-+	 * node has memory now.  hugetlb_register_node() already check this
-+	 * so we try to register the attributes.  If that fails, then the
-+	 * node has transitioned to memoryless, try to unregister the
-+	 * attributes.
-+	 */
-+	if (!hugetlb_register_node(node))
-+		hugetlb_unregister_node(node);
-+}
-+
-+static void init_node_hugetlb_work(int nid)
-+{
-+	INIT_WORK(&node_devices[nid].node_work, node_hugetlb_work);
-+}
- 
- static int node_memory_callback(struct notifier_block *self,
- 				unsigned long action, void *arg)
-@@ -399,14 +423,16 @@ static int node_memory_callback(struct n
- 	int nid = mnb->status_change_nid;
- 
- 	switch (action) {
--	case MEM_ONLINE:    /* memory successfully brought online */
-+	case MEM_ONLINE:
-+	case MEM_OFFLINE:
-+		/*
-+		 * offload per node hstate [un]registration to a work thread
-+		 * when transitioning to/from memoryless state.
-+		 */
- 		if (nid != NUMA_NO_NODE)
--			hugetlb_register_node(&node_devices[nid]);
--		break;
--	case MEM_OFFLINE:   /* or offline */
--		if (nid != NUMA_NO_NODE)
--			hugetlb_unregister_node(&node_devices[nid]);
-+			schedule_work(&node_devices[nid].node_work);
- 		break;
-+
- 	case MEM_GOING_ONLINE:
- 	case MEM_GOING_OFFLINE:
- 	case MEM_CANCEL_ONLINE:
-@@ -417,7 +443,8 @@ static int node_memory_callback(struct n
- 
- 	return NOTIFY_OK;
- }
--#else
-+#endif	/* CONFIG_HUGETLBFS */
-+#else	/* !CONFIG_MEMORY_HOTPLUG_SPARSE */
- static int link_mem_sections(int nid) { return 0; }
- 
- static inline int node_memory_callback(struct notifier_block *self,
-@@ -425,6 +452,9 @@ static inline int node_memory_callback(s
- {
- 	return NOTIFY_OK;
- }
-+
-+static void init_node_hugetlb_work(int nid) { }
-+
- #endif /* CONFIG_MEMORY_HOTPLUG_SPARSE */
- 
- int register_one_node(int nid)
-@@ -449,6 +479,9 @@ int register_one_node(int nid)
- 
- 		/* link memory sections under this node */
- 		error = link_mem_sections(nid);
-+
-+		/* initialize work queue for memory hot plug */
-+		init_node_hugetlb_work(nid);
- 	}
- 
- 	return error;
+Drop ':'.
+
+> +
+>  If the user applications are going to request huge pages using mmap system
+>  call, then it is required that system administrator mount a file system of
+>  type hugetlbfs:
+
+
+---
+~Randy
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
