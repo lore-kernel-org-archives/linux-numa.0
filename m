@@ -1,55 +1,40 @@
-From: "KAMEZAWA Hiroyuki" <kamezawa.hiroyu@jp.fujitsu.com>
-Subject: Re: [patch] nodemask: make NODEMASK_ALLOC more general
-Date: Sat, 3 Oct 2009 10:03:30 +0900 (JST)
-Message-ID: <e5304c673c74c5e3bebaf6985a7ad8fa.squirrel@webmail-b.css.fujitsu.com>
+From: Andrew Morton <akpm@linux-foundation.org>
+Subject: Re: [PATCH 3/10] hugetlb:  factor init_nodemask_of_node
+Date: Sat, 3 Oct 2009 10:25:54 -0700
+Message-ID: <20091003102554.8813e5a6.akpm@linux-foundation.org>
 References: <20091001165721.32248.14861.sendpatchset@localhost.localdomain>
-    <20091001165832.32248.32725.sendpatchset@localhost.localdomain>
-    <alpine.DEB.1.00.0910021511030.18180@chino.kir.corp.google.com>
-    <alpine.DEB.1.10.0910021839470.11884@gentwo.org>
+	<20091001165825.32248.75849.sendpatchset@localhost.localdomain>
+	<20091002094817.GL21906@csn.ul.ie>
+	<1254483510.7951.24.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 8bit
-Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <alpine.DEB.1.10.0910021839470.11884@gentwo.org>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
+Content-Transfer-Encoding: 7bit
+Return-path: <owner-linux-mm@kvack.org>
+In-Reply-To: <1254483510.7951.24.camel@useless.americas.hpqcorp.net>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Christoph Lameter <cl@linux-foundation.org>
-Cc: David Rientjes <rientjes@google.com>, Andrew Morton <akpm@linux-foundation.org>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com, Lee Schermerhorn <lee.schermerhorn@hp.com>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>
+To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Cc: Mel Gorman <mel@csn.ul.ie>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-Christoph Lameter wrote:
-> On Fri, 2 Oct 2009, David Rientjes wrote:
->
->> NODEMASK_ALLOC(x, m) assumes x is a type of struct, which is
->> unnecessary.
->> It's perfectly reasonable to use this macro to allocate a nodemask_t,
->> which is anonymous, either dynamically or on the stack depending on
->> NODES_SHIFT.
->
-> There is currently only one user of NODEMASK_ALLOC which is
-> NODEMASK_SCRATCH.
->
-yes.
+On Fri, 02 Oct 2009 07:38:30 -0400 Lee Schermerhorn <Lee.Schermerhorn@hp.com> wrote:
 
-> Can we generalize the functionality here? The macro is basically choosing
-> between a slab allocation or a stack allocation depending on the
-> configured system size.
->
-> NUMA_COND__ALLOC(<type>, <min numa nodes for not using stack>,
-> <variablename>)
->
-> or so?
->
-sounds reasonable.
+> > > +}
+> > 
+> > Same for mask and node here. Not world ending by any measure.
+> 
+> Sorry.  Incomplete transformation from macro to function :(
+> 
+> I'll send out incremental fixes to this and the other botched merge that
+> you pointed out in patch 4/10.  Or I can send out replacement patches.
+> 
+> Andrew:  what's your preference?
 
-It seems cpumask has ifdef CONFIG_CPUMASK_OFFSTACK
+I'm easy.  Little fixes would be preferable after the patches have been
+merged, so people can see what was changed.  At this stage a full
+resend would be OK by my too.
 
-> Its likely that one way want to allocate other structures on the stack
-> that may get too big if large systems need to be supported.
->
-
-maybe using the same style as cpumask will be reasonable.
-
-Thanks,
--Kame
-
-
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
