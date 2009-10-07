@@ -1,58 +1,25 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: Re: [PATCH 2/11] hugetlb:  add nodemask arg to huge page alloc,
- free and surplus adjust fcns
-Date: Wed, 07 Oct 2009 10:13:22 -0400
-Message-ID: <1254924802.4483.70.camel@useless.americas.hpqcorp.net>
-References: <20091006031739.22576.5248.sendpatchset@localhost.localdomain>
-	 <20091006031751.22576.23355.sendpatchset@localhost.localdomain>
-	 <alpine.DEB.1.00.0910062018070.3099@chino.kir.corp.google.com>
+From: Christoph Lameter <cl@linux-foundation.org>
+Subject: Re: [patch] mm: clear node in N_HIGH_MEMORY and stop kswapd when
+ all memory is offlined
+Date: Wed, 7 Oct 2009 10:25:13 -0400 (EDT)
+Message-ID: <alpine.DEB.1.10.0910071024390.5671@gentwo.org>
+References: <20091006031739.22576.5248.sendpatchset@localhost.localdomain> <20091006031924.22576.35018.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0910070043140.16136@chino.kir.corp.google.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <alpine.DEB.1.00.0910062018070.3099@chino.kir.corp.google.com>
+In-Reply-To: <alpine.DEB.1.00.0910070043140.16136@chino.kir.corp.google.com>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
+Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
 To: David Rientjes <rientjes@google.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+Cc: Lee Schermerhorn <lee.schermerhorn@hp.com>, Andrew Morton <akpm@linux-foundation.org>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com, Yasunori Goto <y-goto@jp.fujitsu.com>
 
-On Tue, 2009-10-06 at 20:26 -0700, David Rientjes wrote:
-> On Mon, 5 Oct 2009, Lee Schermerhorn wrote:
-> 
-> > Index: linux-2.6.31-mmotm-090925-1435/mm/hugetlb.c
-> > ===================================================================
-> > --- linux-2.6.31-mmotm-090925-1435.orig/mm/hugetlb.c	2009-09-28 10:12:20.000000000 -0400
-> > +++ linux-2.6.31-mmotm-090925-1435/mm/hugetlb.c	2009-09-30 11:41:36.000000000 -0400
+On Wed, 7 Oct 2009, David Rientjes wrote:
 
-> >  #ifdef CONFIG_HIGHMEM
-> > -static void try_to_free_low(struct hstate *h, unsigned long count)
-> > +static void try_to_free_low(struct hstate *h, unsigned long count,
-> > +						nodemask_t *nodes_allowed)
-> >  {
-> >  	int i;
-> >  
-> >  	if (h->order >= MAX_ORDER)
-> >  		return;
-> >  
-> > +	if (!nodes_allowed)
-> > +		nodes_allowed = &node_online_map;
-> > +
-> >  	for (i = 0; i < MAX_NUMNODES; ++i) {
-> >  		struct page *page, *next;
-> >  		struct list_head *freel = &h->hugepage_freelists[i];
-> > +		if (!node_isset(i, *nodes_allowed))
-> > +			continue;
-> >  		list_for_each_entry_safe(page, next, freel, lru) {
-> >  			if (count >= h->nr_huge_pages)
-> >  				return;
-> 
-> Simply converting the iteration to use
-> for_each_node_mask(i, *nodes_allowed) would be cleaner.
+> The following should fix it.  Christoph?
 
-OK.  That's equivalent.  Anyway, MAX_NUMNODES should probably have been
-'numa_node_ids" or such.  And, now, nodes_allowed can't [shouldn't!] be
-NULL here, as we default way up in the sysctl/sysfs handlers.  I'll fix
-this.
+As far as I can see it looks good. Someone verify the kswapd details
+please.
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
