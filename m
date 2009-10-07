@@ -1,43 +1,149 @@
 From: David Rientjes <rientjes@google.com>
-Subject: Re: [PATCH 10/11] hugetlb:  handle memory hot-plug events
-Date: Tue, 6 Oct 2009 21:12:02 -0700 (PDT)
-Message-ID: <alpine.DEB.1.00.0910062111490.3099@chino.kir.corp.google.com>
-References: <20091006031739.22576.5248.sendpatchset@localhost.localdomain> <20091006031838.22576.61261.sendpatchset@localhost.localdomain>
+Subject: [patch] mm: clear node in N_HIGH_MEMORY and stop kswapd when all
+ memory is offlined
+Date: Wed, 7 Oct 2009 01:24:59 -0700 (PDT)
+Message-ID: <alpine.DEB.1.00.0910070043140.16136@chino.kir.corp.google.com>
+References: <20091006031739.22576.5248.sendpatchset@localhost.localdomain> <20091006031924.22576.35018.sendpatchset@localhost.localdomain>
 Mime-Version: 1.0
 Return-path: <owner-linux-mm@kvack.org>
 DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
-	t=1254888728; bh=mg1V8S5WS7A50OfAl4UY7+Gb/c4=;
+	t=1254903907; bh=2jVORdG5azZMzgPZC297s+w6mRI=;
 	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
 	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
-	 Content-Type:X-System-Of-Record; b=OQ2ohfBXf1Cex83ERi/xTV2jFgcFGR3
-	gWIzcrSW8bnxVplMAemLi0QUWzy1v3GH+hkpPlbzJhrR/RaAJNurb/Q==
-In-Reply-To: <20091006031838.22576.61261.sendpatchset@localhost.localdomain>
+	 Content-Type:X-System-Of-Record; b=Zl1/ii7Mi6uBnYh2CEVu6OiuZXEC1cM
+	3hHutBn+PHxF05eIBWP7+ua8+zbGaez4j+pO8uCm15gQ35Xm4clrQ+g==
+In-Reply-To: <20091006031924.22576.35018.sendpatchset@localhost.localdomain>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
 Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Andrew Morton <akpm@linux-foundation.org>, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
+To: Lee Schermerhorn <lee.schermerhorn@hp.com>, Andrew Morton <akpm@linux-foundation.org>
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, Christoph Lameter <cl@linux-foundation.org>, eric.whitney@hp.com, Yasunori Goto <y-goto@jp.fujitsu.com>
 
 On Mon, 5 Oct 2009, Lee Schermerhorn wrote:
 
-> [PATCH 10/11] hugetlb:  per node attributes -- handle memory hot plug
+> [PATCH 11/11] hugetlb:  offload [un]registration of sysfs attr to worker thread
 > 
 > Against:  2.6.31-mmotm-090925-1435
 > 
-> Register per node hstate attributes only for nodes with memory.
+> New in V6
 > 
-> With Memory Hotplug, memory can be added to a memoryless node and
-> a node with memory can become memoryless.  Therefore, add a memory
-> on/off-line notifier callback to [un]register a node's attributes
-> on transition to/from memoryless state.
+> V7:  + remove redundant check for memory{ful|less} node from 
+>        node_hugetlb_work().  Rely on [added] return from
+>        hugetlb_register_node() to differentiate between transitions
+>        to/from memoryless state.
 > 
-> N.B.,  Only tested build, boot, libhugetlbfs regression.
->        i.e., no memory hotplug testing.
-> 
-> Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
-Acked-by: David Rientjes <rientjes@google.com>
+That doesn't work because the memory hotplug code doesn't clear the 
+N_HIGH_MEMORY bit for status_change_nid on MEM_OFFLINE, so 
+hugetlb_register_node() will always return true under such conditions.
+
+The following should fix it.  Christoph?
+
+
+
+mm: clear node in N_HIGH_MEMORY and stop kswapd when all memory is offlined
+
+When memory is hot-removed, its node must be cleared in N_HIGH_MEMORY if
+there are no present pages left.
+
+In such a situation, kswapd must also be stopped since it has nothing
+left to do.
+
+Cc: Christoph Lameter <cl@linux-foundation.org>
+Cc: Yasunori Goto <y-goto@jp.fujitsu.com>
+Cc: Mel Gorman <mel@csn.ul.ie>
+Signed-off-by: David Rientjes <rientjes@google.com>
+---
+ include/linux/swap.h |    1 +
+ mm/memory_hotplug.c  |    4 ++++
+ mm/vmscan.c          |   28 ++++++++++++++++++++++------
+ 3 files changed, 27 insertions(+), 6 deletions(-)
+
+diff --git a/include/linux/swap.h b/include/linux/swap.h
+--- a/include/linux/swap.h
++++ b/include/linux/swap.h
+@@ -273,6 +273,7 @@ extern int scan_unevictable_register_node(struct node *node);
+ extern void scan_unevictable_unregister_node(struct node *node);
+ 
+ extern int kswapd_run(int nid);
++extern void kswapd_stop(int nid);
+ 
+ #ifdef CONFIG_MMU
+ /* linux/mm/shmem.c */
+diff --git a/mm/memory_hotplug.c b/mm/memory_hotplug.c
+--- a/mm/memory_hotplug.c
++++ b/mm/memory_hotplug.c
+@@ -838,6 +838,10 @@ repeat:
+ 
+ 	setup_per_zone_wmarks();
+ 	calculate_zone_inactive_ratio(zone);
++	if (!node_present_pages(node)) {
++		node_clear_state(node, N_HIGH_MEMORY);
++		kswapd_stop(node);
++	}
+ 
+ 	vm_total_pages = nr_free_pagecache_pages();
+ 	writeback_set_ratelimit();
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -2163,6 +2163,7 @@ static int kswapd(void *p)
+ 	order = 0;
+ 	for ( ; ; ) {
+ 		unsigned long new_order;
++		int ret;
+ 
+ 		prepare_to_wait(&pgdat->kswapd_wait, &wait, TASK_INTERRUPTIBLE);
+ 		new_order = pgdat->kswapd_max_order;
+@@ -2174,19 +2175,23 @@ static int kswapd(void *p)
+ 			 */
+ 			order = new_order;
+ 		} else {
+-			if (!freezing(current))
++			if (!freezing(current) && !kthread_should_stop())
+ 				schedule();
+ 
+ 			order = pgdat->kswapd_max_order;
+ 		}
+ 		finish_wait(&pgdat->kswapd_wait, &wait);
+ 
+-		if (!try_to_freeze()) {
+-			/* We can speed up thawing tasks if we don't call
+-			 * balance_pgdat after returning from the refrigerator
+-			 */
++		ret = try_to_freeze();
++		if (kthread_should_stop())
++			break;
++
++		/*
++		 * We can speed up thawing tasks if we don't call balance_pgdat
++		 * after returning from the refrigerator
++		 */
++		if (!ret)
+ 			balance_pgdat(pgdat, order);
+-		}
+ 	}
+ 	return 0;
+ }
+@@ -2441,6 +2446,17 @@ int kswapd_run(int nid)
+ 	return ret;
+ }
+ 
++/*
++ * Called by memory hotplug when all memory in a node is offlined.
++ */
++void kswapd_stop(int nid)
++{
++	struct task_struct *kswapd = NODE_DATA(nid)->kswapd;
++
++	if (kswapd)
++		kthread_stop(kswapd);
++}
++
+ static int __init kswapd_init(void)
+ {
+ 	int nid;
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
