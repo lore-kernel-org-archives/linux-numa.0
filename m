@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH 3/12] hugetlb:  add nodemask arg to huge page alloc, free and surplus adjust fcns
-Date: Thu, 08 Oct 2009 12:25:15 -0400
-Message-ID: <20091008162515.23192.48252.sendpatchset@localhost.localdomain>
+Subject: [PATCH 5/12] hugetlb:  derive huge pages nodes allowed from task mempolicy
+Date: Thu, 08 Oct 2009 12:25:27 -0400
+Message-ID: <20091008162527.23192.68825.sendpatchset@localhost.localdomain>
 References: <20091008162454.23192.91832.sendpatchset@localhost.localdomain>
 Return-path: <owner-linux-mm@kvack.org>
 In-Reply-To: <20091008162454.23192.91832.sendpatchset@localhost.localdomain>
@@ -13,366 +13,430 @@ Content-Transfer-Encoding: 7bit
 To: linux-mm@kvack.org, linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-[PATCH 3/12] hugetlb:  add nodemask arg to huge page alloc, free and surplus adjust fcns
+[PATCH 5/12] hugetlb:  derive huge pages nodes allowed from task mempolicy
 
-In preparation for constraining huge page allocation and freeing by the
-controlling task's numa mempolicy, add a "nodes_allowed" nodemask pointer
-to the allocate, free and surplus adjustment functions.  For now, pass
-NULL to indicate default behavior--i.e., use node_online_map.  A
-subsqeuent patch will derive a non-default mask from the controlling
-task's numa mempolicy.
+This patch derives a "nodes_allowed" node mask from the numa
+mempolicy of the task modifying the number of persistent huge
+pages to control the allocation, freeing and adjusting of surplus
+huge pages when the pool page count is modified via the new sysctl
+or sysfs attribute "nr_hugepages_mempolicy".  The nodes_allowed
+mask is derived as follows:
 
-Note that this method of updating the global hstate nr_hugepages under
-the constraint of a nodemask simplifies keeping the global state
-consistent--especially the number of persistent and surplus pages
-relative to reservations and overcommit limits.  There are undoubtedly
-other ways to do this, but this works for both interfaces:  mempolicy
-and per node attributes.
+* For "default" [NULL] task mempolicy, a NULL nodemask_t pointer
+  is produced.  This will cause the hugetlb subsystem to use
+  node_online_map as the "nodes_allowed".  This preserves the
+  behavior before this patch.
+* For "preferred" mempolicy, including explicit local allocation,
+  a nodemask with the single preferred node will be produced.
+  "local" policy will NOT track any internode migrations of the
+  task adjusting nr_hugepages.
+* For "bind" and "interleave" policy, the mempolicy's nodemask
+  will be used.
+* Other than to inform the construction of the nodes_allowed node
+  mask, the actual mempolicy mode is ignored.  That is, all modes
+  behave like interleave over the resulting nodes_allowed mask
+  with no "fallback".
+
+See the updated documentation [next patch] for more information
+about the implications of this patch.
+
+Examples:
+
+Starting with:
+
+	Node 0 HugePages_Total:     0
+	Node 1 HugePages_Total:     0
+	Node 2 HugePages_Total:     0
+	Node 3 HugePages_Total:     0
+
+Default behavior [with or without this patch] balances persistent
+hugepage allocation across nodes [with sufficient contiguous memory]:
+
+	sysctl vm.nr_hugepages[_mempolicy]=32
+
+yields:
+
+	Node 0 HugePages_Total:     8
+	Node 1 HugePages_Total:     8
+	Node 2 HugePages_Total:     8
+	Node 3 HugePages_Total:     8
+
+Of course, we only have nr_hugepages_mempolicy with the patch,
+but with default mempolicy, nr_hugepages_mempolicy behaves the
+same as nr_hugepages.
+
+Applying mempolicy--e.g., with numactl [using '-m' a.k.a.
+'--membind' because it allows multiple nodes to be specified
+and it's easy to type]--we can allocate huge pages on
+individual nodes or sets of nodes.  So, starting from the
+condition above, with 8 huge pages per node, add 8 more to
+node 2 using:
+
+	numactl -m 2 sysctl vm.nr_hugepages_mempolicy=40
+
+This yields:
+
+	Node 0 HugePages_Total:     8
+	Node 1 HugePages_Total:     8
+	Node 2 HugePages_Total:    16
+	Node 3 HugePages_Total:     8
+
+The incremental 8 huge pages were restricted to node 2 by the
+specified mempolicy.
+
+Similarly, we can use mempolicy to free persistent huge pages
+from specified nodes:
+
+	numactl -m 0,1 sysctl vm.nr_hugepages_mempolicy=32
+
+yields:
+
+	Node 0 HugePages_Total:     4
+	Node 1 HugePages_Total:     4
+	Node 2 HugePages_Total:    16
+	Node 3 HugePages_Total:     8
+
+The 8 huge pages freed were balanced over nodes 0 and 1.
+
+[rientjes@google.com: accomodate reworked NODEMASK_ALLOC]
+Signed-off-by: David Rientjes <rientjes@google.com>
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Reviewed-by: Mel Gorman <mel@csn.ul.ie>
-Acked-by: David Rientjes <rientjes@google.com>
+Acked-by: Mel Gorman <mel@csn.ul.ie>
 Reviewed-by: Andi Kleen <andi@firstfloor.org>
 
 ---
 
 Against:  2.6.31-mmotm-090925-1435
 
-V3: + moved this patch to after the "rework" of hstate_next_node_to_...
-      functions as this patch is more specific to using task mempolicy
-      to control huge page allocation and freeing.
+V2: + cleaned up comments, removed some deemed unnecessary,
+      add some suggested by review
+    + removed check for !current in huge_mpol_nodes_allowed().
+    + added 'current->comm' to warning message in huge_mpol_nodes_allowed().
+    + added VM_BUG_ON() assertion in hugetlb.c next_node_allowed() to
+      catch out of range node id.
+    + add examples to patch description
 
-V5: + removed now unneeded 'nextnid' from hstate_next_node_to_{alloc|free}
-      and updated the stale comments.
+V3: Factored this patch from V2 patch 2/3
 
-V6: + move defaulting of nodes_allowed [to &node_online_map] up to
-      set_max_huge_pages().  Eliminate from hstate_next_node_*()
-      functions.  [David Rientjes' suggestion].
-    + renamed "this_node_allowed()" to "get_valid_node_allowed()"
-      [for David]
+V4: added back missing "kfree(nodes_allowed)" in set_max_nr_hugepages()
 
-V8: + add nodemask_t arg to set_max_huge_pages().  Subsequent
-      patches will pass non-default values.
+V5: remove internal '\n' from printk in huge_mpol_nodes_allowed()
 
-V10: + replace 'NULL' with '&node_online_map' in alloc_bootmem_huge_page()
-       as callers to hstate_next_node_*() must pass in nodes_allowed
-       since V6
-     + cleanup try_to_free_low():  nodes_allowed shouldn't be NULL as we default
-       up in the sysctl/sysfs handlers.  Also, iterate over nodes_allowed, as
-       suggested by David Rientjes.
+V6: + rename 'huge_mpol_nodes_allowed()" to "alloc_nodemask_of_mempolicy()"
+    + move the printk() when we can't kmalloc() a nodemask_t to
+      set_max_huge_pages(), as alloc_nodemask_of_mempolicy() is no longer
+      hugepage specific.
+    + handle movement of nodes_allowed initialization:
+    ++ Don't kfree() nodes_allowed when it points at node_online_map.
 
- mm/hugetlb.c |  125 +++++++++++++++++++++++++++++++++--------------------------
- 1 file changed, 72 insertions(+), 53 deletions(-)
+V7: + drop mpol-get/put from alloc_nodemask_of_mempolicy().  Not needed
+      here because current task is examining it's own mempolicy.  Add
+      comment to that effect.
+    + use init_nodemask_of_node() to initialize the nodes_allowed for
+      single node policies [preferred/local].
 
+V8: + fold in subsequent patches to:
+      1) define a new sysctl and hugepages sysfs attribute
+         nr_hugepages_mempolicy which will modify the huge page pool
+         under the current task's mempolicy.  Modifications via the
+         existing nr_hugepages will continue to ignore mempolicy.
+         NOTE:  This part comes from a patch from Mel Gorman.
+      2) reorganize sysctl and sysfs attribute handlers to create
+         and pass nodes_allowed mask to set_max_huge_pages().
+
+V9: + fix botched patch reorg/folding in nr_hugepages_store_common()
+      noted by Mel Gorman.
+
+V10: + fold in David Rientjes patch to accomodate reworked NODEMASK_ALLOC().
+     + handle possible allocation failure in NODEMASK_ALLOC()
+
+ include/linux/hugetlb.h   |    6 ++
+ include/linux/mempolicy.h |    3 +
+ kernel/sysctl.c           |   16 ++++++-
+ mm/hugetlb.c              |   97 +++++++++++++++++++++++++++++++++++++++-------
+ mm/mempolicy.c            |   47 ++++++++++++++++++++++
+ 5 files changed, 154 insertions(+), 15 deletions(-)
+
+Index: linux-2.6.31-mmotm-090925-1435/mm/mempolicy.c
+===================================================================
+--- linux-2.6.31-mmotm-090925-1435.orig/mm/mempolicy.c	2009-10-07 12:31:51.000000000 -0400
++++ linux-2.6.31-mmotm-090925-1435/mm/mempolicy.c	2009-10-07 12:31:59.000000000 -0400
+@@ -1564,6 +1564,53 @@ struct zonelist *huge_zonelist(struct vm
+ 	}
+ 	return zl;
+ }
++
++/*
++ * init_nodemask_of_mempolicy
++ *
++ * If the current task's mempolicy is "default" [NULL], return 'false'
++ * to indicate default policy.  Otherwise, extract the policy nodemask
++ * for 'bind' or 'interleave' policy into the argument nodemask, or
++ * initialize the argument nodemask to contain the single node for
++ * 'preferred' or 'local' policy and return 'true' to indicate presence
++ * of non-default mempolicy.
++ *
++ * We don't bother with reference counting the mempolicy [mpol_get/put]
++ * because the current task is examining it's own mempolicy and a task's
++ * mempolicy is only ever changed by the task itself.
++ *
++ * N.B., it is the caller's responsibility to free a returned nodemask.
++ */
++bool init_nodemask_of_mempolicy(nodemask_t *mask)
++{
++	struct mempolicy *mempolicy;
++	int nid;
++
++	if (!(mask && current->mempolicy))
++		return false;
++
++	mempolicy = current->mempolicy;
++	switch (mempolicy->mode) {
++	case MPOL_PREFERRED:
++		if (mempolicy->flags & MPOL_F_LOCAL)
++			nid = numa_node_id();
++		else
++			nid = mempolicy->v.preferred_node;
++		init_nodemask_of_node(mask, nid);
++		break;
++
++	case MPOL_BIND:
++		/* Fall through */
++	case MPOL_INTERLEAVE:
++		*mask =  mempolicy->v.nodes;
++		break;
++
++	default:
++		BUG();
++	}
++
++	return true;
++}
+ #endif
+ 
+ /* Allocate a page in interleaved policy.
+Index: linux-2.6.31-mmotm-090925-1435/include/linux/mempolicy.h
+===================================================================
+--- linux-2.6.31-mmotm-090925-1435.orig/include/linux/mempolicy.h	2009-10-07 12:31:51.000000000 -0400
++++ linux-2.6.31-mmotm-090925-1435/include/linux/mempolicy.h	2009-10-07 12:31:59.000000000 -0400
+@@ -201,6 +201,7 @@ extern void mpol_fix_fork_child_flag(str
+ extern struct zonelist *huge_zonelist(struct vm_area_struct *vma,
+ 				unsigned long addr, gfp_t gfp_flags,
+ 				struct mempolicy **mpol, nodemask_t **nodemask);
++extern bool init_nodemask_of_mempolicy(nodemask_t *mask);
+ extern unsigned slab_node(struct mempolicy *policy);
+ 
+ extern enum zone_type policy_zone;
+@@ -328,6 +329,8 @@ static inline struct zonelist *huge_zone
+ 	return node_zonelist(0, gfp_flags);
+ }
+ 
++static inline bool init_nodemask_of_mempolicy(nodemask_t *m) { return false; }
++
+ static inline int do_migrate_pages(struct mm_struct *mm,
+ 			const nodemask_t *from_nodes,
+ 			const nodemask_t *to_nodes, int flags)
 Index: linux-2.6.31-mmotm-090925-1435/mm/hugetlb.c
 ===================================================================
---- linux-2.6.31-mmotm-090925-1435.orig/mm/hugetlb.c	2009-10-07 12:31:56.000000000 -0400
-+++ linux-2.6.31-mmotm-090925-1435/mm/hugetlb.c	2009-10-07 12:31:57.000000000 -0400
-@@ -622,48 +622,56 @@ static struct page *alloc_fresh_huge_pag
+--- linux-2.6.31-mmotm-090925-1435.orig/mm/hugetlb.c	2009-10-07 12:31:57.000000000 -0400
++++ linux-2.6.31-mmotm-090925-1435/mm/hugetlb.c	2009-10-07 12:31:59.000000000 -0400
+@@ -1330,29 +1330,71 @@ static struct hstate *kobj_to_hstate(str
+ 	return NULL;
  }
  
- /*
-- * common helper function for hstate_next_node_to_{alloc|free}.
-- * return next node in node_online_map, wrapping at end.
-+ * common helper functions for hstate_next_node_to_{alloc|free}.
-+ * We may have allocated or freed a huge page based on a different
-+ * nodes_allowed previously, so h->next_node_to_{alloc|free} might
-+ * be outside of *nodes_allowed.  Ensure that we use an allowed
-+ * node for alloc or free.
-  */
--static int next_node_allowed(int nid)
-+static int next_node_allowed(int nid, nodemask_t *nodes_allowed)
+-static ssize_t nr_hugepages_show(struct kobject *kobj,
++static ssize_t nr_hugepages_show_common(struct kobject *kobj,
+ 					struct kobj_attribute *attr, char *buf)
  {
--	nid = next_node(nid, node_online_map);
-+	nid = next_node(nid, *nodes_allowed);
- 	if (nid == MAX_NUMNODES)
--		nid = first_node(node_online_map);
-+		nid = first_node(*nodes_allowed);
- 	VM_BUG_ON(nid >= MAX_NUMNODES);
- 
- 	return nid;
+ 	struct hstate *h = kobj_to_hstate(kobj);
+ 	return sprintf(buf, "%lu\n", h->nr_huge_pages);
  }
- 
-+static int get_valid_node_allowed(int nid, nodemask_t *nodes_allowed)
-+{
-+	if (!node_isset(nid, *nodes_allowed))
-+		nid = next_node_allowed(nid, nodes_allowed);
-+	return nid;
-+}
-+
- /*
-- * Use a helper variable to find the next node and then
-- * copy it back to next_nid_to_alloc afterwards:
-- * otherwise there's a window in which a racer might
-- * pass invalid nid MAX_NUMNODES to alloc_pages_exact_node.
-- * But we don't need to use a spin_lock here: it really
-- * doesn't matter if occasionally a racer chooses the
-- * same nid as we do.  Move nid forward in the mask even
-- * if we just successfully allocated a hugepage so that
-- * the next caller gets hugepages on the next node.
-+ * returns the previously saved node ["this node"] from which to
-+ * allocate a persistent huge page for the pool and advance the
-+ * next node from which to allocate, handling wrap at end of node
-+ * mask.
-  */
--static int hstate_next_node_to_alloc(struct hstate *h)
-+static int hstate_next_node_to_alloc(struct hstate *h,
-+					nodemask_t *nodes_allowed)
+-static ssize_t nr_hugepages_store(struct kobject *kobj,
+-		struct kobj_attribute *attr, const char *buf, size_t count)
++static ssize_t nr_hugepages_store_common(bool obey_mempolicy,
++			struct kobject *kobj, struct kobj_attribute *attr,
++			const char *buf, size_t len)
  {
--	int nid, next_nid;
-+	int nid;
-+
-+	VM_BUG_ON(!nodes_allowed);
-+
-+	nid = get_valid_node_allowed(h->next_nid_to_alloc, nodes_allowed);
-+	h->next_nid_to_alloc = next_node_allowed(nid, nodes_allowed);
+ 	int err;
+-	unsigned long input;
++	unsigned long count;
+ 	struct hstate *h = kobj_to_hstate(kobj);
++	NODEMASK_ALLOC(nodemask_t, nodes_allowed);
  
--	nid = h->next_nid_to_alloc;
--	next_nid = next_node_allowed(nid);
--	h->next_nid_to_alloc = next_nid;
- 	return nid;
- }
- 
--static int alloc_fresh_huge_page(struct hstate *h)
-+static int alloc_fresh_huge_page(struct hstate *h, nodemask_t *nodes_allowed)
- {
- 	struct page *page;
- 	int start_nid;
- 	int next_nid;
- 	int ret = 0;
- 
--	start_nid = hstate_next_node_to_alloc(h);
-+	start_nid = hstate_next_node_to_alloc(h, nodes_allowed);
- 	next_nid = start_nid;
- 
- 	do {
-@@ -672,7 +680,7 @@ static int alloc_fresh_huge_page(struct
- 			ret = 1;
- 			break;
- 		}
--		next_nid = hstate_next_node_to_alloc(h);
-+		next_nid = hstate_next_node_to_alloc(h, nodes_allowed);
- 	} while (next_nid != start_nid);
- 
- 	if (ret)
-@@ -684,18 +692,20 @@ static int alloc_fresh_huge_page(struct
- }
- 
- /*
-- * helper for free_pool_huge_page() - return the next node
-- * from which to free a huge page.  Advance the next node id
-- * whether or not we find a free huge page to free so that the
-- * next attempt to free addresses the next node.
-+ * helper for free_pool_huge_page() - return the previously saved
-+ * node ["this node"] from which to free a huge page.  Advance the
-+ * next node id whether or not we find a free huge page to free so
-+ * that the next attempt to free addresses the next node.
-  */
--static int hstate_next_node_to_free(struct hstate *h)
-+static int hstate_next_node_to_free(struct hstate *h, nodemask_t *nodes_allowed)
- {
--	int nid, next_nid;
-+	int nid;
-+
-+	VM_BUG_ON(!nodes_allowed);
-+
-+	nid = get_valid_node_allowed(h->next_nid_to_free, nodes_allowed);
-+	h->next_nid_to_free = next_node_allowed(nid, nodes_allowed);
- 
--	nid = h->next_nid_to_free;
--	next_nid = next_node_allowed(nid);
--	h->next_nid_to_free = next_nid;
- 	return nid;
- }
- 
-@@ -705,13 +715,14 @@ static int hstate_next_node_to_free(stru
-  * balanced over allowed nodes.
-  * Called with hugetlb_lock locked.
-  */
--static int free_pool_huge_page(struct hstate *h, bool acct_surplus)
-+static int free_pool_huge_page(struct hstate *h, nodemask_t *nodes_allowed,
-+							 bool acct_surplus)
- {
- 	int start_nid;
- 	int next_nid;
- 	int ret = 0;
- 
--	start_nid = hstate_next_node_to_free(h);
-+	start_nid = hstate_next_node_to_free(h, nodes_allowed);
- 	next_nid = start_nid;
- 
- 	do {
-@@ -735,7 +746,7 @@ static int free_pool_huge_page(struct hs
- 			ret = 1;
- 			break;
- 		}
--		next_nid = hstate_next_node_to_free(h);
-+		next_nid = hstate_next_node_to_free(h, nodes_allowed);
- 	} while (next_nid != start_nid);
- 
- 	return ret;
-@@ -937,7 +948,7 @@ static void return_unused_surplus_pages(
- 	 * on-line nodes for us and will handle the hstate accounting.
- 	 */
- 	while (nr_pages--) {
--		if (!free_pool_huge_page(h, 1))
-+		if (!free_pool_huge_page(h, &node_online_map, 1))
- 			break;
- 	}
- }
-@@ -1047,7 +1058,8 @@ int __weak alloc_bootmem_huge_page(struc
- 		void *addr;
- 
- 		addr = __alloc_bootmem_node_nopanic(
--				NODE_DATA(hstate_next_node_to_alloc(h)),
-+				NODE_DATA(hstate_next_node_to_alloc(h,
-+							&node_online_map)),
- 				huge_page_size(h), huge_page_size(h), 0);
- 
- 		if (addr) {
-@@ -1102,7 +1114,7 @@ static void __init hugetlb_hstate_alloc_
- 		if (h->order >= MAX_ORDER) {
- 			if (!alloc_bootmem_huge_page(h))
- 				break;
--		} else if (!alloc_fresh_huge_page(h))
-+		} else if (!alloc_fresh_huge_page(h, &node_online_map))
- 			break;
- 	}
- 	h->max_huge_pages = i;
-@@ -1144,14 +1156,15 @@ static void __init report_hugepages(void
- }
- 
- #ifdef CONFIG_HIGHMEM
--static void try_to_free_low(struct hstate *h, unsigned long count)
-+static void try_to_free_low(struct hstate *h, unsigned long count,
-+						nodemask_t *nodes_allowed)
- {
- 	int i;
- 
- 	if (h->order >= MAX_ORDER)
- 		return;
- 
--	for (i = 0; i < MAX_NUMNODES; ++i) {
-+	for_each_node_mask(node, nodes_allowed_) {
- 		struct page *page, *next;
- 		struct list_head *freel = &h->hugepage_freelists[i];
- 		list_for_each_entry_safe(page, next, freel, lru) {
-@@ -1167,7 +1180,8 @@ static void try_to_free_low(struct hstat
- 	}
- }
- #else
--static inline void try_to_free_low(struct hstate *h, unsigned long count)
-+static inline void try_to_free_low(struct hstate *h, unsigned long count,
-+						nodemask_t *nodes_allowed)
- {
- }
- #endif
-@@ -1177,7 +1191,8 @@ static inline void try_to_free_low(struc
-  * balanced by operating on them in a round-robin fashion.
-  * Returns 1 if an adjustment was made.
-  */
--static int adjust_pool_surplus(struct hstate *h, int delta)
-+static int adjust_pool_surplus(struct hstate *h, nodemask_t *nodes_allowed,
-+				int delta)
- {
- 	int start_nid, next_nid;
- 	int ret = 0;
-@@ -1185,9 +1200,9 @@ static int adjust_pool_surplus(struct hs
- 	VM_BUG_ON(delta != -1 && delta != 1);
- 
- 	if (delta < 0)
--		start_nid = hstate_next_node_to_alloc(h);
-+		start_nid = hstate_next_node_to_alloc(h, nodes_allowed);
- 	else
--		start_nid = hstate_next_node_to_free(h);
-+		start_nid = hstate_next_node_to_free(h, nodes_allowed);
- 	next_nid = start_nid;
- 
- 	do {
-@@ -1197,7 +1212,8 @@ static int adjust_pool_surplus(struct hs
- 			 * To shrink on this node, there must be a surplus page
- 			 */
- 			if (!h->surplus_huge_pages_node[nid]) {
--				next_nid = hstate_next_node_to_alloc(h);
-+				next_nid = hstate_next_node_to_alloc(h,
-+								nodes_allowed);
- 				continue;
- 			}
- 		}
-@@ -1207,7 +1223,8 @@ static int adjust_pool_surplus(struct hs
- 			 */
- 			if (h->surplus_huge_pages_node[nid] >=
- 						h->nr_huge_pages_node[nid]) {
--				next_nid = hstate_next_node_to_free(h);
-+				next_nid = hstate_next_node_to_free(h,
-+								nodes_allowed);
- 				continue;
- 			}
- 		}
-@@ -1222,7 +1239,8 @@ static int adjust_pool_surplus(struct hs
- }
- 
- #define persistent_huge_pages(h) (h->nr_huge_pages - h->surplus_huge_pages)
--static unsigned long set_max_huge_pages(struct hstate *h, unsigned long count)
-+static unsigned long set_max_huge_pages(struct hstate *h, unsigned long count,
-+						nodemask_t *nodes_allowed)
- {
- 	unsigned long min_count, ret;
- 
-@@ -1242,7 +1260,7 @@ static unsigned long set_max_huge_pages(
- 	 */
- 	spin_lock(&hugetlb_lock);
- 	while (h->surplus_huge_pages && count > persistent_huge_pages(h)) {
--		if (!adjust_pool_surplus(h, -1))
-+		if (!adjust_pool_surplus(h, nodes_allowed, -1))
- 			break;
- 	}
- 
-@@ -1253,7 +1271,7 @@ static unsigned long set_max_huge_pages(
- 		 * and reducing the surplus.
- 		 */
- 		spin_unlock(&hugetlb_lock);
--		ret = alloc_fresh_huge_page(h);
-+		ret = alloc_fresh_huge_page(h, nodes_allowed);
- 		spin_lock(&hugetlb_lock);
- 		if (!ret)
- 			goto out;
-@@ -1277,13 +1295,13 @@ static unsigned long set_max_huge_pages(
- 	 */
- 	min_count = h->resv_huge_pages + h->nr_huge_pages - h->free_huge_pages;
- 	min_count = max(count, min_count);
--	try_to_free_low(h, min_count);
-+	try_to_free_low(h, min_count, nodes_allowed);
- 	while (min_count < persistent_huge_pages(h)) {
--		if (!free_pool_huge_page(h, 0))
-+		if (!free_pool_huge_page(h, nodes_allowed, 0))
- 			break;
- 	}
- 	while (count < persistent_huge_pages(h)) {
--		if (!adjust_pool_surplus(h, 1))
-+		if (!adjust_pool_surplus(h, nodes_allowed, 1))
- 			break;
- 	}
- out:
-@@ -1329,7 +1347,7 @@ static ssize_t nr_hugepages_store(struct
+-	err = strict_strtoul(buf, 10, &input);
++	err = strict_strtoul(buf, 10, &count);
  	if (err)
  		return 0;
  
--	h->max_huge_pages = set_max_huge_pages(h, input);
-+	h->max_huge_pages = set_max_huge_pages(h, input, &node_online_map);
+-	h->max_huge_pages = set_max_huge_pages(h, input, &node_online_map);
++	if (!(obey_mempolicy && init_nodemask_of_mempolicy(nodes_allowed))) {
++		NODEMASK_FREE(nodes_allowed);
++		nodes_allowed = &node_online_map;
++	}
++	h->max_huge_pages = set_max_huge_pages(h, count, nodes_allowed);
  
- 	return count;
+-	return count;
++	if (nodes_allowed != &node_online_map)
++		NODEMASK_FREE(nodes_allowed);
++
++	return len;
++}
++
++static ssize_t nr_hugepages_show(struct kobject *kobj,
++				       struct kobj_attribute *attr, char *buf)
++{
++	return nr_hugepages_show_common(kobj, attr, buf);
++}
++
++static ssize_t nr_hugepages_store(struct kobject *kobj,
++	       struct kobj_attribute *attr, const char *buf, size_t len)
++{
++	return nr_hugepages_store_common(false, kobj, attr, buf, len);
  }
-@@ -1571,7 +1589,8 @@ int hugetlb_sysctl_handler(struct ctl_ta
+ HSTATE_ATTR(nr_hugepages);
+ 
++#ifdef CONFIG_NUMA
++
++/*
++ * hstate attribute for optionally mempolicy-based constraint on persistent
++ * huge page alloc/free.
++ */
++static ssize_t nr_hugepages_mempolicy_show(struct kobject *kobj,
++				       struct kobj_attribute *attr, char *buf)
++{
++	return nr_hugepages_show_common(kobj, attr, buf);
++}
++
++static ssize_t nr_hugepages_mempolicy_store(struct kobject *kobj,
++	       struct kobj_attribute *attr, const char *buf, size_t len)
++{
++	return nr_hugepages_store_common(true, kobj, attr, buf, len);
++}
++HSTATE_ATTR(nr_hugepages_mempolicy);
++#endif
++
++
+ static ssize_t nr_overcommit_hugepages_show(struct kobject *kobj,
+ 					struct kobj_attribute *attr, char *buf)
+ {
+@@ -1408,6 +1450,9 @@ static struct attribute *hstate_attrs[]
+ 	&free_hugepages_attr.attr,
+ 	&resv_hugepages_attr.attr,
+ 	&surplus_hugepages_attr.attr,
++#ifdef CONFIG_NUMA
++	&nr_hugepages_mempolicy_attr.attr,
++#endif
+ 	NULL,
+ };
+ 
+@@ -1574,9 +1619,9 @@ static unsigned int cpuset_mems_nr(unsig
+ }
+ 
+ #ifdef CONFIG_SYSCTL
+-int hugetlb_sysctl_handler(struct ctl_table *table, int write,
+-			   void __user *buffer,
+-			   size_t *length, loff_t *ppos)
++static int hugetlb_sysctl_handler_common(bool obey_mempolicy,
++			 struct ctl_table *table, int write,
++			 void __user *buffer, size_t *length, loff_t *ppos)
+ {
+ 	struct hstate *h = &default_hstate;
+ 	unsigned long tmp;
+@@ -1588,13 +1633,39 @@ int hugetlb_sysctl_handler(struct ctl_ta
+ 	table->maxlen = sizeof(unsigned long);
  	proc_doulongvec_minmax(table, write, buffer, length, ppos);
  
- 	if (write)
--		h->max_huge_pages = set_max_huge_pages(h, tmp);
-+		h->max_huge_pages = set_max_huge_pages(h, tmp,
-+							&node_online_map);
+-	if (write)
+-		h->max_huge_pages = set_max_huge_pages(h, tmp,
+-							&node_online_map);
++	if (write) {
++		NODEMASK_ALLOC(nodemask_t, nodes_allowed);
++		if (!(obey_mempolicy &&
++			       init_nodemask_of_mempolicy(nodes_allowed))) {
++			NODEMASK_FREE(nodes_allowed);
++			nodes_allowed = &node_states[N_HIGH_MEMORY];
++		}
++		h->max_huge_pages = set_max_huge_pages(h, tmp, nodes_allowed);
++
++		if (nodes_allowed != &node_states[N_HIGH_MEMORY])
++			NODEMASK_FREE(nodes_allowed);
++	}
  
  	return 0;
  }
+ 
++int hugetlb_sysctl_handler(struct ctl_table *table, int write,
++			  void __user *buffer, size_t *length, loff_t *ppos)
++{
++
++	return hugetlb_sysctl_handler_common(false, table, write,
++							buffer, length, ppos);
++}
++
++#ifdef CONFIG_NUMA
++int hugetlb_mempolicy_sysctl_handler(struct ctl_table *table, int write,
++			  void __user *buffer, size_t *length, loff_t *ppos)
++{
++	return hugetlb_sysctl_handler_common(true, table, write,
++							buffer, length, ppos);
++}
++#endif /* CONFIG_NUMA */
++
+ int hugetlb_treat_movable_handler(struct ctl_table *table, int write,
+ 			void __user *buffer,
+ 			size_t *length, loff_t *ppos)
+Index: linux-2.6.31-mmotm-090925-1435/include/linux/hugetlb.h
+===================================================================
+--- linux-2.6.31-mmotm-090925-1435.orig/include/linux/hugetlb.h	2009-10-07 12:31:51.000000000 -0400
++++ linux-2.6.31-mmotm-090925-1435/include/linux/hugetlb.h	2009-10-07 12:31:59.000000000 -0400
+@@ -23,6 +23,12 @@ void reset_vma_resv_huge_pages(struct vm
+ int hugetlb_sysctl_handler(struct ctl_table *, int, void __user *, size_t *, loff_t *);
+ int hugetlb_overcommit_handler(struct ctl_table *, int, void __user *, size_t *, loff_t *);
+ int hugetlb_treat_movable_handler(struct ctl_table *, int, void __user *, size_t *, loff_t *);
++
++#ifdef CONFIG_NUMA
++int hugetlb_mempolicy_sysctl_handler(struct ctl_table *, int,
++					void __user *, size_t *, loff_t *);
++#endif
++
+ int copy_hugetlb_page_range(struct mm_struct *, struct mm_struct *, struct vm_area_struct *);
+ int follow_hugetlb_page(struct mm_struct *, struct vm_area_struct *,
+ 			struct page **, struct vm_area_struct **,
+Index: linux-2.6.31-mmotm-090925-1435/kernel/sysctl.c
+===================================================================
+--- linux-2.6.31-mmotm-090925-1435.orig/kernel/sysctl.c	2009-10-07 12:31:51.000000000 -0400
++++ linux-2.6.31-mmotm-090925-1435/kernel/sysctl.c	2009-10-07 12:31:59.000000000 -0400
+@@ -1164,7 +1164,7 @@ static struct ctl_table vm_table[] = {
+ 		.extra2		= &one_hundred,
+ 	},
+ #ifdef CONFIG_HUGETLB_PAGE
+-	 {
++	{
+ 		.procname	= "nr_hugepages",
+ 		.data		= NULL,
+ 		.maxlen		= sizeof(unsigned long),
+@@ -1172,7 +1172,19 @@ static struct ctl_table vm_table[] = {
+ 		.proc_handler	= &hugetlb_sysctl_handler,
+ 		.extra1		= (void *)&hugetlb_zero,
+ 		.extra2		= (void *)&hugetlb_infinity,
+-	 },
++	},
++#ifdef CONFIG_NUMA
++	{
++		.ctl_name       = CTL_UNNUMBERED,
++		.procname       = "nr_hugepages_mempolicy",
++		.data           = NULL,
++		.maxlen         = sizeof(unsigned long),
++		.mode           = 0644,
++		.proc_handler   = &hugetlb_mempolicy_sysctl_handler,
++		.extra1		= (void *)&hugetlb_zero,
++		.extra2		= (void *)&hugetlb_infinity,
++	},
++#endif
+ 	 {
+ 		.ctl_name	= VM_HUGETLB_GROUP,
+ 		.procname	= "hugetlb_shm_group",
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
