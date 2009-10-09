@@ -1,124 +1,66 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+From: David Rientjes <rientjes@google.com>
 Subject: Re: [PATCH 7/12] hugetlb:  add per node hstate attributes
-Date: Fri, 09 Oct 2009 09:49:58 -0400
-Message-ID: <1255096198.14370.65.camel@useless.americas.hpqcorp.net>
-References: <20091008162454.23192.91832.sendpatchset@localhost.localdomain>
-	 <20091008162539.23192.3642.sendpatchset@localhost.localdomain>
-	 <alpine.DEB.1.00.0910081339391.4765@chino.kir.corp.google.com>
+Date: Fri, 9 Oct 2009 15:10:15 -0700 (PDT)
+Message-ID: <alpine.DEB.1.00.0910091507350.12760@chino.kir.corp.google.com>
+References: <20091008162454.23192.91832.sendpatchset@localhost.localdomain> <20091008162539.23192.3642.sendpatchset@localhost.localdomain> <alpine.DEB.1.00.0910081339391.4765@chino.kir.corp.google.com>
+ <1255093027.14370.35.camel@useless.americas.hpqcorp.net>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <alpine.DEB.1.00.0910081339391.4765@chino.kir.corp.google.com>
+DKIM-Signature: v=1; a=rsa-sha1; c=relaxed/relaxed; d=google.com; s=beta;
+	t=1255126223; bh=6CYflP7TLxgaVVSDwyvsgI3h+NE=;
+	h=DomainKey-Signature:Date:From:X-X-Sender:To:cc:Subject:
+	 In-Reply-To:Message-ID:References:User-Agent:MIME-Version:
+	 Content-Type:X-System-Of-Record; b=SO8DRiZSclsx/03Cxm/J2SFRkhWlZOL
+	ILLvNgIzdO/kgrHzBIWtz5pFCgI0hVNzscKkWLmM7Hi3d5Adw6MycFA==
+In-Reply-To: <1255093027.14370.35.camel@useless.americas.hpqcorp.net>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: David Rientjes <rientjes@google.com>
+Content-Type: TEXT/PLAIN; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
 Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Andrew Morton <akpm@linux-foundation.org>, Mel Gorman <mel@csn.ul.ie>, Randy Dunlap <randy.dunlap@oracle.com>, Nishanth Aravamudan <nacc@us.ibm.com>, Andi Kleen <andi@firstfloor.org>, Adam Litke <agl@us.ibm.com>, Andy Whitcroft <apw@canonical.com>, eric.whitney@hp.com
 
-On Thu, 2009-10-08 at 13:42 -0700, David Rientjes wrote:
-> On Thu, 8 Oct 2009, Lee Schermerhorn wrote:
+On Fri, 9 Oct 2009, Lee Schermerhorn wrote:
+
+> > > +static void hugetlb_register_all_nodes(void)
+> > > +{
+> > > +	int nid;
+> > > +
+> > > +	for (nid = 0; nid < nr_node_ids; nid++) {
+> > > +		struct node *node = &node_devices[nid];
+> > > +		if (node->sysdev.id == nid)
+> > > +			hugetlb_register_node(node);
+> > > +	}
+> > 
+> > This looks like another use of for_each_node_mask over N_HIGH_MEMORY.  I 
+> > previously asked if the check for node->sysdev.id == nid is still 
+> > necessary at this point?
 > 
-<snip>
-> > +static struct attribute_group per_node_hstate_attr_group = {
-> > +	.attrs = per_node_hstate_attrs,
-> > +};
-> > +
-> > +/*
-> > + * kobj_to_node_hstate - lookup global hstate for node sysdev hstate attr kobj.
-> > + * Returns node id via non-NULL nidp.
-> > + */
-> > +static struct hstate *kobj_to_node_hstate(struct kobject *kobj, int *nidp)
-> > +{
-> > +	int nid;
-> > +
-> > +	for (nid = 0; nid < nr_node_ids; nid++) {
 > 
-> I previously asked if this should use for_each_node_mask() instead?
-
-sorry, missed this comment [and one at end] in my prev response.  Too
-much multi-tasking.
-
-This also could interate over a node mask for consistency, I think.
-Again, current version works because we're looking for node sysdev based
-on a per node attribute kobj.  We only add the attributes to nodes with
-memory.  So, we're potentially visiting a few more nodes than necessary
-on some platforms.  Shouldn't be a performance issue.  
-
+> Sorry.  The check for sysdev.id == nid is there to ensure that this node
+> sysdev has been registered when this function is called.  nr_node_ids is
+> the maximum node id seen so far, but we can't assume that all nodes
+> 0..nr_node_ids are present/on-line.  
 > 
-> > +		struct node_hstate *nhs = &node_hstates[nid];
-> > +		int i;
-> > +		for (i = 0; i < HUGE_MAX_HSTATE; i++)
-> > +			if (nhs->hstate_kobjs[i] == kobj) {
-> > +				if (nidp)
-> > +					*nidp = nid;
-> > +				return &hstates[i];
-> > +			}
-> > +	}
-> > +
-> > +	BUG();
-> > +	return NULL;
-> > +}
-> > +
-<snip>
-> > +
-> > +/*
-> > + * hugetlb init time:  register hstate attributes for all registered
-> > + * node sysdevs.  All on-line nodes should have registered their
-> > + * associated sysdev by the time the hugetlb module initializes.
-> > + */
-> > +static void hugetlb_register_all_nodes(void)
-> > +{
-> > +	int nid;
-> > +
-> > +	for (nid = 0; nid < nr_node_ids; nid++) {
-> > +		struct node *node = &node_devices[nid];
-> > +		if (node->sysdev.id == nid)
-> > +			hugetlb_register_node(node);
-> > +	}
+> As for using for_each_node_mask:  I think that would be OK.  This code
+> works because hugetlb_register_node() filters out nodes w/o memory; so
+> only visiting nodes with memory should work as well.  We can change this
+> [for consistency] with an incremental patch, if you like.  
 > 
-> This looks like another use of for_each_node_mask over N_HIGH_MEMORY.  I 
-> previously asked if the check for node->sysdev.id == nid is still 
-> necessary at this point?
-
-already answered this.
+> I'd hate to respin V11 for just this.  But, if we have to for other
+> reasons, I'll [try to remember to] do this.
 > 
-> > +
-> > +	/*
-> > +	 * Let the node sysdev driver know we're here so it can
-> > +	 * [un]register hstate attributes on node hotplug.
-> > +	 */
-> > +	register_hugetlbfs_with_node(hugetlb_register_node,
-> > +				     hugetlb_unregister_node);
-> > +}
-> > +#else	/* !CONFIG_NUMA */
 
+I don't think it's necessary for a v11, I'd like to see this patchset 
+(perhaps minus patch 12/12 until we figure out whether it's actually 
+needed or not) added to -mm and then work on it there.  This particular 
+case is only a small cleanup, but my curiosity really laid more in why 
+node->sysdev.id == nid was necessary instead of simply using 
+for_each_node_mask(nid, node_states[N_HIGH_MEMORY]) since that should 
+certainly be a subset of for_each_online_node(nid).
 
-> > Index: linux-2.6.31-mmotm-090925-1435/include/linux/node.h
-> > ===================================================================
-> > --- linux-2.6.31-mmotm-090925-1435.orig/include/linux/node.h	2009-10-07 12:31:51.000000000 -0400
-> > +++ linux-2.6.31-mmotm-090925-1435/include/linux/node.h	2009-10-07 12:32:01.000000000 -0400
-> > @@ -28,6 +28,7 @@ struct node {
-> >  
-> >  struct memory_block;
-> >  extern struct node node_devices[];
-> > +typedef  void (*node_registration_func_t)(struct node *);
-> >  
-> >  extern int register_node(struct node *, int, struct node *);
-> >  extern void unregister_node(struct node *node);
-> 
-> I previously suggested against the typedef unless this functionality (node 
-> hotplug notifiers) becomes more generic outside of the hugetlb use case.
-
-I'd like to keep it.  I've read the CodingStyle and I know it argues
-against typedefs, but the strongest prohibition is against [pointers to]
-structs whose members could be reasonable accessed.  I don't think I
-violate that.  And, this does allow the registration function
-definitions that take the func pointer as an argument to show up in
-cscope.  I find that useful.  Wish they all did [func defs with func
-args show up in cscope, that is].  But, if you and others feel strongly
-about this, I suppose we can rip it out.
-
-
+Thanks for the clarification, we can do an incremental patch on -mm once 
+it's merged.
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
