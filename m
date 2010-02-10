@@ -1,32 +1,25 @@
 From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: Library versioning issues.
-Date: Wed, 10 Feb 2010 08:34:42 +0100
-Message-ID: <20100210073442.GH2777@one.firstfloor.org>
-References: <20100209214830.GA23942@pendragon.3leafnetworks.com>
+Subject: Re: Library versioning issues II
+Date: Wed, 10 Feb 2010 13:45:12 +0100
+Message-ID: <20100210124512.GI2777@one.firstfloor.org>
+References: <20100209214830.GA23942@pendragon.3leafnetworks.com> <20100210073442.GH2777@one.firstfloor.org>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <20100209214830.GA23942@pendragon.3leafnetworks.com>
+In-Reply-To: <20100210073442.GH2777@one.firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Scott Lurndal <scott.lurndal@3leafsystems.com>
-Cc: linux-numa@vger.kernel.org
+To: Andi Kleen <andi@firstfloor.org>
+Cc: Scott Lurndal <scott.lurndal@3leafsystems.com>, linux-numa@vger.kernel.org
 
-On Tue, Feb 09, 2010 at 01:48:30PM -0800, Scott Lurndal wrote:
-> 
-> Hi,
-> 
->   I've a third-party application that's designed to be NUMA aware when
-> running on a NUMA system, but since this application also runs on non-NUMA
-> systems and a wide variety of operating systems, they don't link the
-> application directly with the libnuma shared object.   Instead, they use
-> dlopen() to open the library at run-time, if it exists.
 
-I think you really need to ask this question the dlopen() developers.
-I don't think it's a problem that should be somehow kludged around
-in libnuma. Simply dlsym() et.al. need a way to specify the expected
-version. Otherwise it's a don't do that if it hurts(tm).
+As a addendum (after looking at the documentation) it seems like
+glibc has already anticipated that problem and 
+your user simply needs to switch to dlvsym() and specify the expected
+version.
 
 -Andi
+-- 
+ak@linux.intel.com -- Speaking for myself only.
