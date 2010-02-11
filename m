@@ -1,49 +1,39 @@
-From: "MacCana, Mike" <mike.maccana@credit-suisse.com>
-Subject: RE: Possible man numactl error?
-Date: Thu, 11 Feb 2010 14:49:42 -0000
-Message-ID: <5608FA8A997F1A46B7E985494F8478DD079309DB@ELON17P32003A.csfb.cs-group.com>
-References: <5608FA8A997F1A46B7E985494F8478DD079309DA@ELON17P32003A.csfb.cs-group.com> <20100211144051.GN2777@one.firstfloor.org>
+From: Ian Wienand <ian@wienand.org>
+Subject: Small fix to numa.3
+Date: Thu, 11 Feb 2010 15:31:54 -0800
+Message-ID: <20100211233154.GA12434@localdomain>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-class: urn:content-classes:message
-In-Reply-To: <20100211144051.GN2777@one.firstfloor.org>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=domainkey-signature:received:received:sender:received:date:from:to
+         :subject:message-id:mime-version:content-type:content-disposition
+         :user-agent;
+        bh=80QKQw/yMCT2IWv6LBOUFjiReoTV0J7OvM5plpQP6CU=;
+        b=QrcpDb/w9NJGG+/93n5qHEIfDMHdOZ71jMHRDM9UFw5VdE1VF3R8lGFoeIrYKIDwZe
+         q2Hr739nItoFGBK9wcvYZvogMCZuyUokJ+FBnlFh5xHpBakUN36AJQ/01ijDDPmkxoLC
+         bUN1JJaqjw1l7pzOXOT0FNbUfVHAlPez7skts=
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Andi Kleen <andi@firstfloor.org>
-Cc: linux-numa@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
 
------Original Message-----
-From: Andi Kleen [mailto:andi@firstfloor.org]
-Sent: 11 February 2010 14:41
-To: MacCana, Mike
-Cc: linux-numa@vger.kernel.org
-Subject: Re: Possible man numactl error?
+Hi,
 
->On Thu, Feb 11, 2010 at 02:26:14PM -0000, MacCana, Mike wrote:
->> I've spotted what appears to be an inconsistency between man numactl
->> and /proc & /sys.
->> 
->>        --physcpubind=cpus, -C cpus
->>               Only  execute  process  on cpus.  This accepts physical
->> cpu numbers as shown in the processor fields of /proc/cpuinfo.
+Trivial fix to man page
 
->"physical CPU" in this case means CPUs as shown by cpuinfo, not APIC
-IDs or package ids or anything like that.
-> Perhaps the man page could be clarified (mostly for people who think
-too complicated like you :-) and yes perhaps it is better in this age
-with all kinds of virtual CPUs
+-i
 
-Thanks for the quick reply. I agree, the man page (and the long switch
-name) are confusing - I've never heard the term 'physical CPU' to mean
-anything other than a CPU die / package. 
- 
-Mike
-
-
-=============================================================================== 
- Please access the attached hyperlink for an important electronic communications disclaimer: 
- http://www.credit-suisse.com/legal/en/disclaimer_email_ib.html 
- =============================================================================== 
- 
+--- ../numactl-2.0.4-rc2-orig/numa.3	2010-02-02 05:32:33.000000000 -0800
++++ numa.3	2010-02-11 15:27:36.000000000 -0800
+@@ -114,7 +114,7 @@
+ .br
+ .BI "int numa_sched_setaffinity(pid_t " pid ", struct bitmask *" mask );
+ .br
+-.BI "int numa_node_to_cpus(int " node ", unsigned long *" buffer ", int " bufferlen );
++.BI "int numa_node_to_cpus(int " node ", struct bitmask *" mask" );
+ .br
+ .BI "int numa_node_of_cpu(int " cpu ");
+ .sp
