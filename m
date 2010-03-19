@@ -1,36 +1,21 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: numa_num_configured_cpus off by 2 on 2.6.33 ?
-Date: Thu, 11 Mar 2010 23:48:54 +0100
-Message-ID: <20100311224854.GJ20695@one.firstfloor.org>
-References: <4B97D293.5010400@itwm.fraunhofer.de>
-Mime-Version: 1.0
+From: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Subject: [PATCH 0/6] Mempolicy:  additional cleanups
+Date: Fri, 19 Mar 2010 14:59:33 -0400
+Message-ID: <20100319185933.21430.72039.sendpatchset@localhost.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <4B97D293.5010400@itwm.fraunhofer.de>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Martin Vogt <martin.vogt@itwm.fraunhofer.de>
-Cc: linux-numa@vger.kernel.org
+To: linux-mm@kvack.org, linux-numa@vger.kernel.org
+Cc: akpm@linux-foundation.org, Hugh Dickins <hugh.dickins@tiscali.co.uk>, Ravikiran Thirumalai <kiran@scalex86.org>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, Christoph Lameter <cl@linux-foundation.org>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com
 
-On Wed, Mar 10, 2010 at 06:10:43PM +0100, Martin Vogt wrote:
-> 
-> Hello list,
-> 
-> currently my numa library reports two cpus more than I actuall have:
+Here is a series of proposed memory policy cleanup patches, mostly
+in the 'mpol' mount option parsing function 'mpol_parse_str()'.  I
+came across these cleanup opportunities reviewing and testing
+Kosaki Motohiro's 5 patch tmpfs series from 16mar.  This series applies
+atop Kosaki-san's series.
 
-The code is broken anyways, it should be looking for the highest CPU 
-number, otherwise it would not  handle CPU hotplug. Something like
-
-	int max = 0;
-
-...
-	int n;
-	if (sscanf(dirent->d_name, "cpu%d", &n) == 1 && n > max)
-		max = n;
-
-...
-	use max 
-
--Andi
+Patch 5 of the series is more of a bug fix to get_mempolicy() discovered
+while testing the other patches.
