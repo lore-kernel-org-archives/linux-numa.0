@@ -1,22 +1,45 @@
-From: Christoph Lameter <cl@linux-foundation.org>
-Subject: Re: [PATCH 4/6] Mempolicy: factor mpol_shared_policy_init() return
- paths
-Date: Mon, 22 Mar 2010 09:45:27 -0500 (CDT)
-Message-ID: <alpine.DEB.2.00.1003220945170.15360@router.home>
-References: <20100319185933.21430.72039.sendpatchset@localhost.localdomain> <20100319185958.21430.93050.sendpatchset@localhost.localdomain>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: Re: [PATCH 1/6] Mempolicy: Don't call mpol_set_nodemask() when
+ no_context
+Date: Mon, 22 Mar 2010 12:11:49 -0400
+Message-ID: <1269274309.23955.14.camel@useless.americas.hpqcorp.net>
+References: <20100319185933.21430.72039.sendpatchset@localhost.localdomain>
+	 <20100319185940.21430.38739.sendpatchset@localhost.localdomain>
+	 <alpine.DEB.2.00.1003220939410.15360@router.home>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20100319185958.21430.93050.sendpatchset@localhost.localdomain>
+In-Reply-To: <alpine.DEB.2.00.1003220939410.15360@router.home>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Content-Type: text/plain; charset="us-ascii"
+To: Christoph Lameter <cl@linux-foundation.org>
 Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Hugh Dickins <hugh.dickins@tiscali.co.uk>, Ravikiran Thirumalai <kiran@scalex86.org>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com
 
+On Mon, 2010-03-22 at 09:40 -0500, Christoph Lameter wrote:
+> Just use i instead of mode? Local variables typically have short names.
+> "mode" sounds like a parameter. 
 
-Reviewed-by: Christoph Lameter <cl@linux-foundation.org>
+That was probably my thinking when I used 'i' for the loop variable back
+when I replaced the 'if-elseif' skip chain with the for loop to reuse
+the [then] "policy_types[]" array from mpol_to_str().  But, I then went
+and assigned it to the more meaningful 'mode' to carry around the rest
+of function.  Looking at it this time around, seemed like I didn't need
+2 vars, and outside of the loop, I thought 'mode' would be
+better--reinforcing the nomenclature.
 
+> But its just
+>  style so ignore my comments
+> if you want.
+> 
+
+Aw, would I do that?  But, let's wait to see if anyone else weighs in.
+I'm not wedded to either one, except for the rationale, such as it is,
+mentioned above.
+
+Thanks for the review.
+
+Lee
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
