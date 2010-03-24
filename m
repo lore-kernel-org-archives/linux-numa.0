@@ -1,47 +1,77 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: Re: [PATCH 3/6] Mempolicy: rename policy_types and cleanup
- initialization
-Date: Mon, 22 Mar 2010 12:22:59 -0400
-Message-ID: <1269274979.23955.25.camel@useless.americas.hpqcorp.net>
-References: <20100319185933.21430.72039.sendpatchset@localhost.localdomain>
-	 <20100319185952.21430.8872.sendpatchset@localhost.localdomain>
-	 <alpine.DEB.2.00.1003220942430.15360@router.home>
-Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <alpine.DEB.2.00.1003220942430.15360@router.home>
-Sender: owner-linux-mm@kvack.org
-List-Id: <linux-numa.vger.kernel.org>
+From: Chen Gong <gong.chen@linux.intel.com>
+Subject: [PATCH] x86: more strict check when cpu hot-plugged
+Date: Wed, 24 Mar 2010 13:37:54 +0800
+Message-ID: <1269409074-30091-2-git-send-email-gong.chen@linux.intel.com>
+References: <1269409074-30091-1-git-send-email-gong.chen@linux.intel.com>
+Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <1269409074-30091-1-git-send-email-gong.chen@linux.intel.com>
+Sender: linux-numa-owner@vger.kernel.org
+List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-To: Christoph Lameter <cl@linux-foundation.org>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Hugh Dickins <hugh.dickins@tiscali.co.uk>, Ravikiran Thirumalai <kiran@scalex86.org>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com
+Content-Transfer-Encoding: 7bit
+To: haicheng.li@linux.intel.com, hpa@zytor.com, andi-nbz@firstfloor.org
+Cc: linux-numa@vger.kernel.org, Chen Gong <gong.chen@linux.intel.com>
 
-On Mon, 2010-03-22 at 09:43 -0500, Christoph Lameter wrote:
-> On Fri, 19 Mar 2010, Lee Schermerhorn wrote:
-> 
-> > Rename 'policy_types[]' to 'policy_modes[]' to better match the
-> > array contents.
-> 
-> Reviewed-by: Christoph Lameter <cl@linux-foundation.org>
-> 
-> Small nitpick: MPOL_MAX should be called MPOL_NR to follow vmstat.h and
-> mmzones.h's way of naming the n+1st element.
+When cpu is hot-plugged, it needs to be registered to one
+proper node under NUMA enabled mode. The check condition
+is very important so the more strict check is necessary.
 
-The 'MPOL_MAX' has been there since David R [wasn't it?] created the
-enum.  The current name shows up in user space numaif.h from the numactl
-package [2.0.3] as a #define of MPOL_MAX to MPOL_INTERLEAVE .  I suppose
-we could #define it to MPOL_NR to avoid the possibility of application
-breakage if the enum ever makes it to the user space header.   I checked
-numactl sources and the only use of MPOL_MAX in the package is one of
-the test programs.  Don't know about end user apps out there in the
-wild, tho'.
+Signed-off-by: Chen Gong <gong.chen@linux.intel.com>
+---
+ arch/x86/include/asm/numa_64.h |    1 +
+ arch/x86/kernel/acpi/boot.c    |    8 +++++++-
+ arch/x86/mm/numa_64.c          |    2 +-
+ 3 files changed, 9 insertions(+), 2 deletions(-)
 
-David:  what do you think?
-
-Lee
-
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+diff --git a/arch/x86/include/asm/numa_64.h b/arch/x86/include/asm/numa_64.h
+index 823e070..c1ffb7f 100644
+--- a/arch/x86/include/asm/numa_64.h
++++ b/arch/x86/include/asm/numa_64.h
+@@ -31,6 +31,7 @@ extern void setup_node_bootmem(int nodeid, unsigned long start,
+  */
+ #define NODE_MIN_SIZE (4*1024*1024)
+ 
++extern int __cpuinit find_near_online_node(int node);
+ extern void __init init_cpu_to_node(void);
+ extern void __cpuinit numa_set_node(int cpu, int node);
+ extern void __cpuinit numa_clear_node(int cpu);
+diff --git a/arch/x86/kernel/acpi/boot.c b/arch/x86/kernel/acpi/boot.c
+index 0061ea2..6f911aa 100644
+--- a/arch/x86/kernel/acpi/boot.c
++++ b/arch/x86/kernel/acpi/boot.c
+@@ -498,12 +498,18 @@ static void acpi_map_cpu2node(acpi_handle handle, int cpu, int physid)
+ 	int nid;
+ 
+ 	nid = acpi_get_node(handle);
+-	if (nid == -1 || !node_online(nid))
++	if (nid == NUMA_NO_NODE || physid == BAD_APICID)
+ 		return;
+ #ifdef CONFIG_X86_64
++	if (!node_online(nid))
++		nid = find_near_online_node(nid);
++
+ 	apicid_to_node[physid] = nid;
+ 	numa_set_node(cpu, nid);
+ #else /* CONFIG_X86_32 */
++	if (!node_online(nid))
++		return;
++
+ 	apicid_2_node[physid] = nid;
+ 	cpu_to_node_map[cpu] = nid;
+ #endif
+diff --git a/arch/x86/mm/numa_64.c b/arch/x86/mm/numa_64.c
+index 8948f47..898027b 100644
+--- a/arch/x86/mm/numa_64.c
++++ b/arch/x86/mm/numa_64.c
+@@ -733,7 +733,7 @@ early_param("numa", numa_setup);
+ 
+ #ifdef CONFIG_NUMA
+ 
+-static __init int find_near_online_node(int node)
++int __cpuinit find_near_online_node(int node)
+ {
+ 	int n, val;
+ 	int min_val = INT_MAX;
+-- 
+1.7.0.2.279.gf1ba1c
