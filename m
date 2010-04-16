@@ -1,39 +1,52 @@
-From: Christoph Lameter <cl@linux-foundation.org>
-Subject: Re: [PATCH 2/8] numa:  x86_64:  use generic percpu var numa_node_id()
+From: Andrew Morton <akpm@linux-foundation.org>
+Subject: Re: [PATCH 1/8] numa:  add generic percpu var numa_node_id()
  implementation
-Date: Fri, 16 Apr 2010 11:46:51 -0500 (CDT)
-Message-ID: <alpine.DEB.2.00.1004161144350.8664@router.home>
-References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain> <20100415173003.8801.48519.sendpatchset@localhost.localdomain>
+Date: Fri, 16 Apr 2010 13:33:24 -0700
+Message-ID: <20100416133324.fcb1c168.akpm@linux-foundation.org>
+References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain>
+	<20100415172956.8801.18133.sendpatchset@localhost.localdomain>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20100415173003.8801.48519.sendpatchset@localhost.localdomain>
+In-Reply-To: <20100415172956.8801.18133.sendpatchset@localhost.localdomain>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
+Content-Type: text/plain; charset="us-ascii"
 To: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Tejun Heo <tj@kernel.org>, Mel Gorman <mel@csn.ul.ie>, Andi@domain.invalid, Kleen@domain.invalid, andi@firstfloor.org, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, Andrew Morton <akpm@linux-foundation.org>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Tejun Heo <tj@kernel.org>, Mel Gorman <mel@csn.ul.ie>, andi@firstfloor.org, Christoph Lameter <cl@linux-foundation.org>, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>, linux-arch@vger.kernel.org
 
-On Thu, 15 Apr 2010, Lee Schermerhorn wrote:
+On Thu, 15 Apr 2010 13:29:56 -0400
+Lee Schermerhorn <lee.schermerhorn@hp.com> wrote:
 
-> x86 arch specific changes to use generic numa_node_id() based on
-> generic percpu variable infrastructure.  Back out x86's custom
-> version of numa_node_id()
->
-> Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
-> [Christoph's signoff here?]
+> Rework the generic version of the numa_node_id() function to use the
+> new generic percpu variable infrastructure.
+> 
+> Guard the new implementation with a new config option:
+> 
+>         CONFIG_USE_PERCPU_NUMA_NODE_ID.
+> 
+> Archs which support this new implemention will default this option
+> to 'y' when NUMA is configured.  This config option could be removed
+> if/when all archs switch over to the generic percpu implementation
+> of numa_node_id().  Arch support involves:
+> 
+>   1) converting any existing per cpu variable implementations to use
+>      this implementation.  x86_64 is an instance of such an arch.
+>   2) archs that don't use a per cpu variable for numa_node_id() will
+>      need to initialize the new per cpu variable "numa_node" as cpus
+>      are brought on-line.  ia64 is an example.
+>   3) Defining USE_PERCPU_NUMA_NODE_ID in arch dependent Kconfig--e.g.,
+>      when NUMA is configured.  This is required because I have
+>      retained the old implementation by default to allow archs to
+>      be modified incrementally, as desired.
+> 
+> Subsequent patches will convert x86_64 and ia64 to use this
+> implemenation.
 
-Hmmm. Its mostly your work now. Maybe Reviewed-by will be ok?
+So which arches _aren't_ converted?  powerpc, sparc and alpha?
 
-> @@ -809,7 +806,7 @@ void __cpuinit numa_set_node(int cpu, in
->  	per_cpu(x86_cpu_to_node_map, cpu) = node;
->
->  	if (node != NUMA_NO_NODE)
-> -		per_cpu(node_number, cpu) = node;
-> +		per_cpu(numa_node, cpu) = node;
->  }
-
-Maybe provide a generic function to set the node for cpu X?
+Is there sufficient info here for the maintainers to be able to
+perform the conversion with minimal head-scratching?
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
