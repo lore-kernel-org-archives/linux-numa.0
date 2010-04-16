@@ -1,55 +1,79 @@
-From: Andrew Morton <akpm@linux-foundation.org>
-Subject: Re: [PATCH 1/8] numa:  add generic percpu var numa_node_id()
- implementation
-Date: Fri, 16 Apr 2010 13:33:24 -0700
-Message-ID: <20100416133324.fcb1c168.akpm@linux-foundation.org>
-References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain>
-	<20100415172956.8801.18133.sendpatchset@localhost.localdomain>
+From: Chetan Loke <generationgnu@yahoo.com>
+Subject: RE: Memory policy question for NUMA arch....
+Date: Fri, 16 Apr 2010 16:17:02 -0700 (PDT)
+Message-ID: <368225.78206.qm@web111904.mail.gq1.yahoo.com>
+References: <243351.5510.qm@web111910.mail.gq1.yahoo.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20100415172956.8801.18133.sendpatchset@localhost.localdomain>
-Sender: owner-linux-mm@kvack.org
-List-Id: <linux-numa.vger.kernel.org>
+Return-path: <linux-kernel-owner@vger.kernel.org>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=yahoo.com; s=s1024; t=1271459822; bh=PoMTB0MBKHpvPNZssg3o8+/4V21Qhb3c/A70wStuPyw=; h=Message-ID:X-YMail-OSG:Received:X-Mailer:Date:From:Subject:To:Cc:In-Reply-To:MIME-Version:Content-Type; b=e9XG3G4Q0TwG8aifWryaPxtk0VoYqdSL2M5WQIpMLaLL+qYAbB0UNfJ/SOGzK+8RFit/uuQmxcSPpgj7VpcEEwdGacvQbhtgB8RamzrLTFt9oHt8L7D5UGTUnKjQujjC150MPieuRQZc5cK5IyYE0/ZN3NKiGM9HKGya1aqp2Ck=
+In-Reply-To: <243351.5510.qm@web111910.mail.gq1.yahoo.com>
+Sender: linux-kernel-owner@vger.kernel.org
+List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Tejun Heo <tj@kernel.org>, Mel Gorman <mel@csn.ul.ie>, andi@firstfloor.org, Christoph Lameter <cl@linux-foundation.org>, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>, linux-arch@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: rick.sherm@yahoo.com, andi@firstfloor.org, generationgnu@yahoo.com
+Cc: linux-numa@vger.kernel.org, linux-kernel@vger.kernel.org
 
-On Thu, 15 Apr 2010 13:29:56 -0400
-Lee Schermerhorn <lee.schermerhorn@hp.com> wrote:
+Hello,
 
-> Rework the generic version of the numa_node_id() function to use the
-> new generic percpu variable infrastructure.
-> 
-> Guard the new implementation with a new config option:
-> 
->         CONFIG_USE_PERCPU_NUMA_NODE_ID.
-> 
-> Archs which support this new implemention will default this option
-> to 'y' when NUMA is configured.  This config option could be removed
-> if/when all archs switch over to the generic percpu implementation
-> of numa_node_id().  Arch support involves:
-> 
->   1) converting any existing per cpu variable implementations to use
->      this implementation.  x86_64 is an instance of such an arch.
->   2) archs that don't use a per cpu variable for numa_node_id() will
->      need to initialize the new per cpu variable "numa_node" as cpus
->      are brought on-line.  ia64 is an example.
->   3) Defining USE_PERCPU_NUMA_NODE_ID in arch dependent Kconfig--e.g.,
->      when NUMA is configured.  This is required because I have
->      retained the old implementation by default to allow archs to
->      be modified incrementally, as desired.
-> 
-> Subsequent patches will convert x86_64 and ia64 to use this
-> implemenation.
+PS - Please 'CC' me on the emails.I have not subscribed to the list.
 
-So which arches _aren't_ converted?  powerpc, sparc and alpha?
+> Hi Andy,
+> 
+> --- On Wed, 4/7/10, Andi Kleen <andi@firstfloor.org>
+> wrote:
+> > On Tue, Apr 06, 2010 at 01:46:44PM -0700, Rick Sherm
+> wrote:
+> > > On a NUMA host, if a driver calls
+> __get_free_pages()
+> > then
+> > > it will eventually invoke
+> > ->alloc_pages_current(..). The comment
+> > > above/within alloc_pages_current() says
+> > 'current->mempolicy' will be
+> > > used.So what memory policy will kick-in if the
+> driver
+> > is trying to
+> > > allocate some memory blocks during driver load
+> > time(say from probe_one)? System-wide default
+> > policy,correct?
+> >
+> > Actually the policy of the modprobe or the kernel boot
+> up
+> > if built in
+> > (which is interleaving)
+> >
 
-Is there sufficient info here for the maintainers to be able to
-perform the conversion with minimal head-scratching?
+I may be wrong but I think there's a difference. system-wide run-time default policy is M_PREFERRED | M_LOCAL and not Interleaving.
 
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+So, if current->mempolicy is set then default_policy will not be used. 
+And now if you don't want the default_policy mode then what?
+I'm stuck in this confused state too. So we have two cases to take care off - 
+
+Case1) current->mempolicy is initialized and so we can just set it to whatever we like and then reset it once we are done with __get_free_pages(..) etc.
+
+Case2) current->mempolicy is not initialized. Then default_policy is used. Now if we have to muck with the default_policy then we will need to lock it down. Otherwise some other consumer will get affected by it.
+
+But both the above solutions are twisted.Why not just create a different wrapper? This way we can leave both current & default_policy alone.
+
+#ifdef CONFIG_NUMA
+__get_free_policy_pages(policy,mask,order)??
+endif
+
+For now I may end up hacking my kernel and implementing the above mentioned quick and dirty solution. But if there's a cleaner approach then please let me know.
+
+PS - We should create some wrapper's that will automatically figure out the MSIX-affinity(if present/set) and then default the allocation to that node? Also, is there a way to configure irqbalance and ask it to leave these guys alone? Like a config file that says - leave these irqs/pci-devices alone.For now I've shut down irqbalance.
+
+> 
+> > -Andi
+> >
+> 
+> Thanks
+> Rick
+> 
+
+thanks
+Chetan Loke
+
+
+      
