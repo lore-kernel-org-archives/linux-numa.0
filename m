@@ -1,24 +1,26 @@
 From: Tejun Heo <tj@kernel.org>
-Subject: Re: [PATCH 2/8] numa:  x86_64:  use generic percpu var numa_node_id()
- implementation
-Date: Sun, 18 Apr 2010 11:56:24 +0900
-Message-ID: <4BCA74D8.3030503@kernel.org>
-References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain> <20100415173003.8801.48519.sendpatchset@localhost.localdomain> <alpine.DEB.2.00.1004161144350.8664@router.home>
+Subject: Re: [PATCH 0/8] Numa: Use Generic Per-cpu Variables for numa_*_id()
+Date: Sun, 18 Apr 2010 12:19:02 +0900
+Message-ID: <4BCA7A26.9040208@kernel.org>
+References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <alpine.DEB.2.00.1004161144350.8664@router.home>
+In-Reply-To: <20100415172950.8801.60358.sendpatchset@localhost.localdomain>
 Sender: owner-linux-mm@kvack.org
 List-Id: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Christoph Lameter <cl@linux-foundation.org>
-Cc: Lee Schermerhorn <lee.schermerhorn@hp.com>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, Andi@domain.invalid, Kleen@domain.invalid, andi@firstfloor.org, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, Andrew Morton <akpm@linux-foundation.org>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>
+To: Lee Schermerhorn <lee.schermerhorn@hp.com>
+Cc: linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, Andi@domain.invalid, Kleen@domain.invalid, andi@firstfloor.org, Christoph Lameter <cl@linux-foundation.org>, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, Andrew Morton <akpm@linux-foundation.org>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>
 
-On 04/17/2010 01:46 AM, Christoph Lameter wrote:
-> Maybe provide a generic function to set the node for cpu X?
+On 04/16/2010 02:29 AM, Lee Schermerhorn wrote:
+> Use Generic Per cpu infrastructure for numa_*_id() V4
+> 
+> Series Against: 2.6.34-rc3-mmotm-100405-1609
 
-Yeap, seconded.  Also, why not use numa_node_id() in
-common.c::cpu_init()?
+Other than the minor nitpicks, the patchset looks great to me.
+Through which tree should this be routed?  If no one else is gonna
+take it, I can route it through percpu after patchset refresh.
 
 Thanks.
 
