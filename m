@@ -1,88 +1,60 @@
-From: Chetan Loke <generationgnu@yahoo.com>
-Subject: RE: Memory policy question for NUMA arch....
-Date: Tue, 20 Apr 2010 13:34:10 -0700 (PDT)
-Message-ID: <301842.27948.qm@web111913.mail.gq1.yahoo.com>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: Re: [PATCH 2/8] numa:  x86_64:  use generic percpu var
+ numa_node_id() implementation
+Date: Thu, 29 Apr 2010 12:56:48 -0400
+Message-ID: <1272560208.4927.39.camel@useless.americas.hpqcorp.net>
+References: <20100415172950.8801.60358.sendpatchset@localhost.localdomain>
+	 <20100415173003.8801.48519.sendpatchset@localhost.localdomain>
+	 <alpine.DEB.2.00.1004161144350.8664@router.home>
+	 <4BCA74D8.3030503@kernel.org>
 Mime-Version: 1.0
-Content-Transfer-Encoding: QUOTED-PRINTABLE
-Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=yahoo.com; s=s1024; t=1271795650; bh=C7anTCwuvJs4ysoVaMYc2g9sfgIWURbjSaDwLOESBHA=; h=Message-ID:X-YMail-OSG:Received:X-Mailer:Date:From:Subject:To:Cc:MIME-Version:Content-Type:Content-Transfer-Encoding; b=Pcj3fD582U/hsvr9n7vKJ2+xvQwuCcZO8m76O8D5+05J+aU4rx5zzaCXEBmfoGOmwyoYHhV5qEjrkJpYbyfBgUxFfvGOwhzYNnNDEqqjJmwvyFG1tEgNZzBxEOptcAr3BUtvSEAk5SjVijwtm6ZkoAp8fYqSqkr9XZUqGYaN/II=
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="iso-8859-1"
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Cc: rick.sherm@yahoo.com, andi@firstfloor.org, linux-numa@vger.kernel.org, linux-kernel@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+Return-path: <owner-linux-mm@kvack.org>
+In-Reply-To: <4BCA74D8.3030503@kernel.org>
+Sender: owner-linux-mm@kvack.org
+List-Id: <linux-numa.vger.kernel.org>
+Content-Type: text/plain; charset="us-ascii"
+To: Tejun Heo <tj@kernel.org>
+Cc: Christoph Lameter <cl@linux-foundation.org>, linux-mm@kvack.org, linux-numa@vger.kernel.org, Mel Gorman <mel@csn.ul.ie>, andi@firstfloor.org, Nick Piggin <npiggin@suse.de>, David Rientjes <rientjes@google.com>, eric.whitney@hp.com, Andrew Morton <akpm@linux-foundation.org>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>
 
-Lee,
+On Sun, 2010-04-18 at 11:56 +0900, Tejun Heo wrote:
+> On 04/17/2010 01:46 AM, Christoph Lameter wrote:
+> > Maybe provide a generic function to set the node for cpu X?
+> 
+> Yeap, seconded.  Also, why not use numa_node_id() in
+> common.c::cpu_init()?
 
---- On Mon, 4/19/10, Lee Schermerhorn <Lee.Schermerhorn@hp.com> wrote:
-> You should never change the system default once the system
-> is up and
-> running.
->=20
+Tejun:  do you mean:
 
-Not sure what I was thinking.Agreed, we should leave the default-policy=
- alone.
+#ifdef CONFIG_NUMA
+        if (cpu != 0 && percpu_read(numa_node) == 0 &&
+........................^ here?
+            early_cpu_to_node(cpu) != NUMA_NO_NODE)
+                set_numa_node(early_cpu_to_node(cpu));
+#endif
 
-> Still not clear on what your requirements are=20
+Looks like 'numa_node_id()' would work there.
 
-Thanks for pointing me to the other post. I might have a similar proble=
-m.I've a nehalem box.
+But, I wonder what the "cpu != 0 && percpu_read(numa_node) == 0" is
+trying to do?
 
-1) Drivers supports MSI-X.
-=A0 1.1) Drivers at load time allocate a chunk of DMA'able memory.
-=A0=A0=A0
-2) Sometime later, after the OS boots, I need to load my apps.
+E.g., is "cpu != 0" testing "cpu != boot_cpu_id"?  Is there an implicit
+assumption that the boot cpu is zero?  Or just a non-zero cpuid is
+obviously initialized?
 
-3) Now, the apps and the drivers communicate via a mmap'd region.
+And the "percpu_read(numa_node) == 0" is testing that this cpu's
+'numa_node' MAY not be initialized?  0 is a valid node id for !0 cpu
+ids.  But it's OK to reinitialize numa_node in that case.
 
-I need a deterministic way of allocating memory depending on my needs(i=
-nterleave or localalloc).So I can't be at the mercy of either 'current'=
- or 'global-policy' or anyone else.Also, why reference 'current' to beg=
-in with? And everytime I reference 'current' from within my driver, cur=
-rent points to 'work_for_cpu' kthread. So that clearly doesn't help.
+Just trying to grok the intent.  Maybe someone will chime in.
 
-> A device-centric interface--e.g.,
-> 'get_free_pages_dev()'--could get the
-> device/bus node affinity via dev_to_node() and then do the
-> allocation/conversion.=A0=A0=A0I think this is
-> close to what you're suggesting
-> above. See dma_generic_alloc_coherent() [in
-> arch/x86/kernel/pci-dma.c]
-> for an example of a wrapper that does the device affinity
-> lookup and
-> allocation in one function.
->=20
+Anyway, if the intent is to test the percpu 'numa_node' for
+initialization, using numa_node_id() might obscure this even more.
 
-> Of course, you could just do this in your driver, as well.
->=20
-Very helpful thanks.I will mimic 'dma_generic_alloc_coherent' in my dri=
-ver when I need local-node memory.
+Lee
 
-
-> > Also, is there a way to configure irqbalance and ask
-> it to leave these
-> > guys alone? Like a config file that says - leave
-> these
-> > irqs/pci-devices alone.For now I've shut down
-> irqbalance.
->=20
-> You can set the environment variable
-> IRQBALANCE_BANNED_INTERRUPTS--when
-> starting irqbalance--to list of interrupts that irqbalance
-> should ignore
-> if you're using a version that supports that.=A0 Check
-> the init script
-> that starts irqbalance on your distro of choice.
->=20
-aaaah...mine is old and I could see IRQBALANCE_BANNED_CPUS and not _INT=
-ERRUPTS.I will upgrade it.
-
-> Regards,
-> Lee
-
-Thanks
-Chetan Loke
-
-
-
-     =20
+--
+To unsubscribe, send a message with 'unsubscribe linux-mm' in
+the body to majordomo@kvack.org.  For more info on Linux MM,
+see: http://www.linux-mm.org/ .
+Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
