@@ -1,57 +1,138 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: [PATCH] add numa_random() stub for non-NUMA build
-Date: Mon, 17 May 2010 17:06:49 -0400
-Message-ID: <1274130409.24007.138.camel@useless.americas.hpqcorp.net>
+From: Thomas Renninger <trenn@suse.de>
+Subject: Fix CPUless nodes numactl --hardware output
+Date: Fri, 21 May 2010 12:03:40 +0200
+Message-ID: <201005211203.40762.trenn@suse.de>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: Andrew Morton <akpm@linux-foundation.org>, linux-mm <linux-mm@kvack.org>, linux-numa <linux-numa@vger.kernel.org>
-Cc: Jack Steiner <steiner@sgi.com>
+Content-Type: Text/Plain; charset="us-ascii"
+To: linux-numa@vger.kernel.org
 
-Against 2.6.34-rc7-mmotm-100514-1333:
+Fix CPUless nodes numactl --hardware output
 
-Define stub numa_random() for !NUMA configuration.
+A typical setup on IA64 in some kind of interleaved is to expose all 
+memory
+in one node while other nodes hold the CPUs and have no memory.
 
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+The introduction of nodes_allowed_list in version 2.0.3 which checks for
+nodes without memory and the usage in numactl.c (--hardware) to only 
+show nodes with memory is wrong.
 
- include/linux/nodemask.h |    9 ++++++---
- 1 files changed, 6 insertions(+), 3 deletions(-)
+Also the libnuma variable numa_all_nodes_ptr is named suspicious.
+It's not all nodes, but all nodes with memory. But this naming is in 
+there
+even before 2.0.2. But numactl --hardware must not check for it as the
+memoryless nodes also have to be printed.
 
-Index: linux-2.6.34-rc7-mmotm-100514-1333/include/linux/nodemask.h
+This patch reverts this change.
+Broken output (2 nodes hold CPUs and have no memory, one node has no 
+CPUs, but
+the memory):
+
+available: 1 nodes (2)
+
+node 2 size: 32623 MB
+node 2 free: 20848 MB
+node distances:
+node   0   1   2 
+  0:   0   0  10 
+  1:  20  20  20 
+  2:  10  20  20
+
+Output with 2.0.2 or 2.0.3 with this patch:
+
+available: 3 nodes (0-2)
+node 0 cpus: 0 1 2 3 4 5 6 7
+node 0 size: 0 MB
+node 0 free: 0 MB
+node 1 cpus: 8 9 10 11 12 13 14 15
+node 1 size: 0 MB
+node 1 free: 0 MB
+node 2 cpus:
+node 2 size: 32623 MB
+node 2 free: 20842 MB
+node distances:
+node   0   1   2 
+  0:   0   0  10 
+  1:  20  20  20 
+  2:  10  20  20
+
+
+Signed-off-by: Thomas Renninger <trenn@suse.de>
+
+---
+ libnuma.c |    8 --------
+ numactl.c |   17 ++++-------------
+ 2 files changed, 4 insertions(+), 21 deletions(-)
+
+Index: numactl-2.0.3/numactl.c
 ===================================================================
---- linux-2.6.34-rc7-mmotm-100514-1333.orig/include/linux/nodemask.h	2010-05-17 08:40:39.000000000 -0400
-+++ linux-2.6.34-rc7-mmotm-100514-1333/include/linux/nodemask.h	2010-05-17 16:37:18.000000000 -0400
-@@ -269,9 +269,6 @@ static inline int __first_unset_node(con
- 			find_first_zero_bit(maskp->bits, MAX_NUMNODES));
+--- numactl-2.0.3.orig/numactl.c
++++ numactl-2.0.3/numactl.c
+@@ -206,33 +206,24 @@ void print_node_cpus(int node)
+ 
+ 	cpus = numa_bitmask_alloc(conf_cpus);
+ 	err = numa_node_to_cpus(node, cpus);
+-	if (err >= 0) 
++	if (err >= 0)  {
+ 		for (i = 0; i < conf_cpus; i++) 
+ 			if (numa_bitmask_isbitset(cpus, i))
+ 				printf(" %d", i);
++	}
+ 	putchar('\n');
  }
  
--#define node_random(mask) __node_random(&(mask))
--extern int __node_random(const nodemask_t *maskp);
+ void hardware(void)
+ { 
+-	int i, numconfigurednodes=0;
++	int i;
+ 	int maxnode = numa_num_configured_nodes()-1;
+ 
+-	for (i = 0; i<=maxnode; i++)
+-		if (numa_bitmask_isbitset(numa_all_nodes_ptr, i))
+-			numconfigurednodes++;
+-	if (nodes_allowed_list)
+-		printf("available: %d nodes (%s)\n",
+-			numconfigurednodes, nodes_allowed_list);
+-	else
+-		printf("available: %d nodes (0-%d)\n", maxnode+1, maxnode); 	
+-		
++	printf("available: %d nodes (0-%d)\n", 1+maxnode, maxnode);
+ 	for (i = 0; i <= maxnode; i++) { 
+ 		char buf[64];
+ 		long long fr;
+ 		unsigned long long sz = numa_node_size64(i, &fr); 
+-		if (!numa_bitmask_isbitset(numa_all_nodes_ptr, i))
+-			continue;
+ 
+ 		printf("node %d cpus:", i);
+ 		print_node_cpus(i);
+Index: numactl-2.0.3/libnuma.c
+===================================================================
+--- numactl-2.0.3.orig/libnuma.c
++++ numactl-2.0.3/libnuma.c
+@@ -54,8 +54,6 @@ struct bitmask *numa_all_cpus_ptr = NULL
+ static unsigned long *node_cpu_mask_v1[NUMA_NUM_NODES];
+ struct bitmask **node_cpu_mask_v2;
+ 
+-char *nodes_allowed_list = NULL;
 -
- #define NODE_MASK_LAST_WORD BITMAP_LAST_WORD_MASK(MAX_NUMNODES)
+ WEAK void numa_error(char *where);
  
- #if MAX_NUMNODES <= BITS_PER_LONG
-@@ -435,6 +432,10 @@ static inline void node_set_offline(int 
- 	node_clear_state(nid, N_ONLINE);
- 	nr_online_nodes = num_node_state(N_ONLINE);
- }
-+
-+#define node_random(mask) __node_random(&(mask))
-+extern int __node_random(const nodemask_t *maskp);
-+
- #else
- 
- static inline int node_state(int node, enum node_states state)
-@@ -465,6 +466,8 @@ static inline int num_node_state(enum no
- 
- #define node_set_online(node)	   node_set_state((node), N_ONLINE)
- #define node_set_offline(node)	   node_clear_state((node), N_ONLINE)
-+
-+static inline int node_random(const nodemask_t mask) { return 0; }
- #endif
- 
- #define node_online_map 	node_states[N_ONLINE]
-
+ #ifdef __thread
+@@ -460,12 +458,6 @@ set_thread_constraints(void)
+ 			maxprocnode =
+ 				read_mask(mask, numa_all_nodes_ptr);
+ 		}
+-		if (strncmp(buffer,"Mems_allowed_list:",18) == 0) {
+-			nodes_allowed_list = malloc(strlen(buffer)-18);
+-			strncpy(nodes_allowed_list, buffer + 19,
+-				strlen(buffer) - 19);
+-			nodes_allowed_list[strlen(nodes_allowed_list)-1] = 
+'\0';
+-		}
+ 	}
+ 	fclose(f);
+ 	free(buffer);
