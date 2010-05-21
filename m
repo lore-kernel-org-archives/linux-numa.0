@@ -1,7 +1,7 @@
 From: Thomas Renninger <trenn@suse.de>
-Subject: Fix CPUless nodes numactl --hardware output
-Date: Fri, 21 May 2010 12:03:40 +0200
-Message-ID: <201005211203.40762.trenn@suse.de>
+Subject: [PATCH] Fix CPUless nodes numactl --hardware output
+Date: Fri, 21 May 2010 12:13:21 +0200
+Message-ID: <201005211213.21896.trenn@suse.de>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
@@ -10,25 +10,32 @@ List-ID: <linux-numa.vger.kernel.org>
 Content-Type: Text/Plain; charset="us-ascii"
 To: linux-numa@vger.kernel.org
 
+and this time without wordwrap...
+Please consider to apply.
+
+Thanks,
+
+      Thomas
+
+==============
+
+
 Fix CPUless nodes numactl --hardware output
 
-A typical setup on IA64 in some kind of interleaved is to expose all 
-memory
+A typical setup on IA64 in some kind of interleaved is to expose all memory
 in one node while other nodes hold the CPUs and have no memory.
 
 The introduction of nodes_allowed_list in version 2.0.3 which checks for
-nodes without memory and the usage in numactl.c (--hardware) to only 
-show nodes with memory is wrong.
+nodes without memory and the usage in numactl.c (--hardware) to only show
+nodes with memory is wrong.
 
 Also the libnuma variable numa_all_nodes_ptr is named suspicious.
-It's not all nodes, but all nodes with memory. But this naming is in 
-there
+It's not all nodes, but all nodes with memory. But this naming is in there
 even before 2.0.2. But numactl --hardware must not check for it as the
 memoryless nodes also have to be printed.
 
 This patch reverts this change.
-Broken output (2 nodes hold CPUs and have no memory, one node has no 
-CPUs, but
+Broken output (2 nodes hold CPUs and have no memory, one node has no CPUs, but
 the memory):
 
 available: 1 nodes (2)
@@ -130,8 +137,7 @@ Index: numactl-2.0.3/libnuma.c
 -			nodes_allowed_list = malloc(strlen(buffer)-18);
 -			strncpy(nodes_allowed_list, buffer + 19,
 -				strlen(buffer) - 19);
--			nodes_allowed_list[strlen(nodes_allowed_list)-1] = 
-'\0';
+-			nodes_allowed_list[strlen(nodes_allowed_list)-1] = '\0';
 -		}
  	}
  	fclose(f);
