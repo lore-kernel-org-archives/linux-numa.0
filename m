@@ -1,7 +1,7 @@
 From: "Jan Beulich" <JBeulich@novell.com>
-Subject: [PATCH] libnuma: enumerate CPUs correctly
-Date: Tue, 22 Jun 2010 08:02:43 +0100
-Message-ID: <4C207C3302000078000078E8@vpn.id2.novell.com>
+Subject: [PATCH] libnuma: fix memory corruption
+Date: Tue, 22 Jun 2010 08:03:08 +0100
+Message-ID: <4C207C4C02000078000078EB@vpn.id2.novell.com>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 8BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
@@ -12,51 +12,29 @@ Content-Type: text/plain; charset="us-ascii"
 To: linux-numa@vger.kernel.org
 Cc: trenn@suse.de
 
-Just matching the first three characters of the directory entries under
-/sys/devices/system/cpu/ isn't sufficient, as that also include items
-like "cpuidle" and "cpufreq".
-
-Further, just counting entries isn't right, since there may be holes in
-the numbering, but the code really is after obtaining the highest
-possible CPU number.
+Applying strlen() to the result of strncpy() isn't valid...
 
 Signed-off-by: Jan Beulich <jbeulich@novell.com>
 Cc: Thomas Renninger <trenn@suse.de>
 
---- 2.0.4-rc2.orig/libnuma.c	2010-06-09 10:22:33.000000000 +0200
-+++ 2.0.4-rc2/libnuma.c	2010-06-09 11:07:21.000000000 +0200
-@@ -536,7 +536,6 @@ set_numa_max_cpu(void)
- static void
- set_configured_cpus(void)
- {
--	int		filecount=0;
- 	char		*dirnamep = "/sys/devices/system/cpu";
- 	struct dirent	*dirent;
- 	DIR		*dir;
-@@ -548,15 +547,19 @@ set_configured_cpus(void)
- 		return;
- 	}
- 	while ((dirent = readdir(dir)) != 0) {
--		if (!strncmp("cpu", dirent->d_name, 3)) {
--			filecount++;
--		} else {
--			continue;
-+		if (dirent->d_type == DT_DIR
-+		    && !strncmp("cpu", dirent->d_name, 3)) {
-+			long cpu = strtol(dirent->d_name + 3, NULL, 10);
+--- 2.0.4-rc2.orig/libnuma.c	2010-04-09 14:25:48.000000000 +0200
++++ 2.0.4-rc2/libnuma.c	2010-06-09 10:22:33.000000000 +0200
+@@ -461,10 +461,13 @@ set_task_constraints(void)
+ 				read_mask(mask, numa_all_nodes_ptr);
+ 		}
+ 		if (strncmp(buffer,"Mems_allowed_list:",18) == 0) {
+-			nodes_allowed_list = malloc(strlen(buffer)-18);
+-			strncpy(nodes_allowed_list, buffer + 19,
+-				strlen(buffer) - 19);
+-			nodes_allowed_list[strlen(nodes_allowed_list)-1] = '\0';
++			size_t len = strlen(mask);
 +
-+			if (cpu < INT_MAX && cpu > maxconfiguredcpu)
-+				maxconfiguredcpu = cpu;
++			nodes_allowed_list = malloc(len);
++			if (nodes_allowed_list) {
++				memcpy(nodes_allowed_list, mask, len-1);
++				nodes_allowed_list[len-1] = '\0';
++			}
  		}
  	}
- 	closedir(dir);
--	maxconfiguredcpu = filecount-1; /* high cpu number */
--	return;
-+	if (maxconfiguredcpu < 0) {
-+		/* fall back to using the online cpu count */
-+		maxconfiguredcpu = sysconf(_SC_NPROCESSORS_CONF) - 1;
-+	}
- }
- 
- /*
+ 	fclose(f);
 
