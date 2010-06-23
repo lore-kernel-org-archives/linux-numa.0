@@ -1,22 +1,21 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: [PATCH] libnuma: fix memory corruption
-Date: Tue, 22 Jun 2010 11:33:36 +0200
-Message-ID: <20100622093336.GA7553@basil.fritz.box>
-References: <4C207B4B02000078000078DB@vpn.id2.novell.com>
-Mime-Version: 1.0
+From: Cliff Wickman <cpw@sgi.com>
+Subject: time for libnuma/numactl 2.0.4 release?
+Date: Wed, 23 Jun 2010 07:25:06 -0500
+Message-ID: <E1ORP0s-0006LH-Lu@eag09.americas.sgi.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <4C207B4B02000078000078DB@vpn.id2.novell.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Jan Beulich <JBeulich@novell.com>
-Cc: linux-numa@vger.kernel.org, Thomas Renninger <trenn.EMEA5-1.EMEA5@suse.de>
+To: linux-numa@vger.kernel.org
 
 
-Patches all look good to me. Thanks for fixing those bugs.
+Hi everyone,
 
--Andi
--- 
-ak@linux.intel.com -- Speaking for myself only.
+The last release of libnuma and numactl was 2.0.3, in June 2009.
+Since then there have been 5 patches, in the period Aug2009-Apr2010.
+
+Do you have any work in progress? Or objections to declaring a 2.0.4 release?
+
+-Cliff
