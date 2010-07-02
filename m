@@ -1,26 +1,45 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: libnuma valgrind errors
-Date: Fri, 2 Jul 2010 20:31:43 +0200
-Message-ID: <20100702183143.GG12221@basil.fritz.box>
-References: <b2d6d086d4b4ae8786b6aede58a3da89@swcp.com>
+From: Cliff Wickman <cpw@sgi.com>
+Subject: numactl-2.0.4-rc3
+Date: Fri, 2 Jul 2010 15:54:38 -0500
+Message-ID: <20100702205438.GA17411@sgi.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <b2d6d086d4b4ae8786b6aede58a3da89@swcp.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Trammell Hudson <hudson@osresearch.net>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-On Fri, Jul 02, 2010 at 11:55:09AM -0600, Trammell Hudson wrote:
-> When running a trivial program linked with -lnuma under valgrind I get
-> errors that numa_bitmask_alloc() has been called and not freed the memory. 
-> This is on Ubuntu 9.04, with libnuma 2.0.2 on x86-64.
+Hi linux-numa members,
 
-This is a false positive -- the values are essentially globals that never
-go away and it's not a bug. If you don't want to see you would need to use 
-a suppression file.
+numactl-2.0.4-rc3.tar.gz
+is now on ftp://oss.sgi.com/www/projects/libnuma/download/
 
--Andi
+It includes:
+- Fix numactl for a machine with sparse cpu ids (Anton Blanchard)
+- Fix makefile to remove move_pages on make clean (Andi)
+- Fix numa_node_to_cpus() (Sharyathi Nagesh)
+- Rename 'thread' to 'task' (Lee Schermerhorn)
+- Remove other trailing spaces (Cliff)
+
+and recently:
+- Man page correction/clarification for numa_node_to_cpus() (Ian Wienand)
+- Man page clarification for numactl (Mike MacCana)
+- Fix numactl --hardware for cpu-less nodes (Thomas Renninger)
+- Fix set_configured_cpus() (Jan Beulich)
+- Fix memory corrupting use of strlen (Jan Beulich)
+
+I had thought the list was inactive for a long time. But it was my own
+email problem, not inactivity.  So there are 5 new patches in this tarball,
+three being code fixes from Thomas Renninger and Jan Beulich.
+
+Regression tests pass for me.  But I'll let it get some test time from you
+before declaring a 2.0.4 release.
+
+-Cliff
+-- 
+Cliff Wickman
+SGI
+cpw@sgi.com
+(651) 683-3824
