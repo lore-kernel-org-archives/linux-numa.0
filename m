@@ -1,8 +1,8 @@
 From: "Tim Pepper" <lnxninja@linux.vnet.ibm.com>
-Subject: [PATCH 2 of 5] Use numa_max_node() not numa_num_configured_nodes()
- where appropriate
-Date: Wed, 22 Sep 2010 11:04:04 -0700
-Message-ID: <20100922180404.GE31877@tpepper-t61p.dolavim.us>
+Subject: [PATCH 3 of 5] Fix numa_num_configured_nodes() to match man page
+ description
+Date: Wed, 22 Sep 2010 11:04:15 -0700
+Message-ID: <20100922180414.GF31877@tpepper-t61p.dolavim.us>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
@@ -13,77 +13,100 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 
 Author: Tim Pepper <lnxninja@linux.vnet.ibm.com>
-Date:   Mon Sep 20 13:57:31 2010 -0700
+Date:   Tue Sep 21 13:39:54 2010 -0700
 
-    Use numa_max_node() not numa_num_configured_nodes() where appropriate
+    Fix numa_num_configured_nodes() to match man page description
     
-    Many users of numa_num_configured_nodes() actually should be using
-    numa_max_node().  The users touched in this patch are call sites which
-    want a highest node number, not a count of nodes with memory.
+    numa_num_configured_nodes() is currently returning simply the highest
+    node number plus one.  The man page says it should be the number of nodes
+    with memory.  It is for use in conjunction with the numa_all_nodes_ptr
+    nodemask which tracks nodes with memory (from which the calling process
+    is allowed to allocate).
     
     Signed-off-by: Tim Pepper <lnxninja@linux.vnet.ibm.com>
 ---
- distance.c |    2 +-
- libnuma.c  |    8 ++++----
- numactl.c  |    2 +-
- 3 files changed, 6 insertions(+), 6 deletions(-)
+ libnuma.c |   29 ++++++++++++++++++++++++++---
+ 1 files changed, 26 insertions(+), 3 deletions(-)
 
-diff --git a/distance.c b/distance.c
-index 4fc69a4..2aad2bb 100755
---- a/distance.c
-+++ b/distance.c
-@@ -59,7 +59,7 @@ static int read_distance_table(void)
- 		if (!dfh) {
- 			if (errno == ENOENT && nd > 0)
- 				err = 0;
--			if (!err && nd<numa_num_configured_nodes())
-+			if (!err && nd<=numa_max_node())
- 				continue;
- 			else
- 				break;
 diff --git a/libnuma.c b/libnuma.c
-index 5d9a576..39a1bc0 100644
+index 39a1bc0..641ad26 100644
 --- a/libnuma.c
 +++ b/libnuma.c
-@@ -1257,7 +1257,7 @@ int
- numa_node_to_cpus_v2(int node, struct bitmask *buffer)
- {
- 	int err = 0, bufferlen;
--	int nnodes = numa_num_configured_nodes();
-+	int nnodes = numa_max_node();
- 	char fn[64], *line = NULL;
- 	FILE *f; 
- 	size_t len = 0; 
-@@ -1267,7 +1267,7 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
- 		init_node_cpu_mask_v2();
+@@ -51,6 +51,7 @@ struct bitmask *numa_all_cpus_ptr = NULL;
+    of numa_no_nodes and numa_all_nodes, but the loader does not correctly
+    handle versioning of BSS versus small data items */
  
- 	bufferlen = numa_bitmask_nbytes(buffer);
--	if (node > nnodes-1) {
-+	if (node > nnodes) {
- 		errno = ERANGE;
- 		return -1;
- 	}
-@@ -1336,8 +1336,8 @@ int numa_node_of_cpu(int cpu)
- 		return -1;
- 	}
- 	bmp = numa_bitmask_alloc(ncpus);
--	nnodes = numa_num_configured_nodes();
--	for (node = 0; node < nnodes; node++){
-+	nnodes = numa_max_node();
-+	for (node = 0; node <= nnodes; node++){
- 		numa_node_to_cpus_v2_int(node, bmp);
- 		if (numa_bitmask_isbitset(bmp, cpu)){
- 			ret = node;
-diff --git a/numactl.c b/numactl.c
-index 170bd86..ce3a482 100755
---- a/numactl.c
-+++ b/numactl.c
-@@ -216,7 +216,7 @@ void print_node_cpus(int node)
- void hardware(void)
- {
- 	int i;
--	int maxnode = numa_num_configured_nodes()-1;
-+	int maxnode = numa_max_node();
++static struct bitmask *numa_memnode_ptr = NULL;
+ static unsigned long *node_cpu_mask_v1[NUMA_NUM_NODES];
+ struct bitmask **node_cpu_mask_v2;
  
- 	printf("available: %d nodes (0-%d)\n", 1+maxnode, maxnode);
- 	for (i = 0; i <= maxnode; i++) {
+@@ -102,6 +103,8 @@ numa_fini(void)
+ 		numa_bitmask_free(numa_all_nodes_ptr);
+ 	if (numa_no_nodes_ptr)
+ 		numa_bitmask_free(numa_no_nodes_ptr);
++	if (numa_memnode_ptr)
++		numa_bitmask_free(numa_memnode_ptr);
+ }
+ 
+ /*
+@@ -289,13 +292,17 @@ int numa_pagesize(void)
+ make_internal_alias(numa_pagesize);
+ 
+ /*
+- * Find the highest numbered existing memory node: maxconfigurednode.
++ * Find nodes with memory (numa_memnode_ptr) and the highest numbered
++ * existing node (maxconfigurednode).
+  */
+ static void
+ set_configured_nodes(void)
+ {
+ 	DIR *d;
+ 	struct dirent *de;
++	long long freep;
++
++	numa_memnode_ptr = numa_allocate_nodemask();
+ 
+ 	d = opendir("/sys/devices/system/node");
+ 	if (!d) {
+@@ -306,6 +313,8 @@ set_configured_nodes(void)
+ 			if (strncmp(de->d_name, "node", 4))
+ 				continue;
+ 			nd = strtoul(de->d_name+4, NULL, 0);
++			if (numa_node_size64(nd, &freep) > 0)
++				numa_bitmask_setbit(numa_memnode_ptr, nd);
+ 			if (maxconfigurednode < nd)
+ 				maxconfigurednode = nd;
+ 		}
+@@ -569,8 +578,8 @@ static void
+ set_sizes(void)
+ {
+ 	sizes_set++;
+-	set_configured_nodes();	/* configured nodes listed in /sys */
+ 	set_nodemask_size();	/* size of kernel nodemask_t */
++	set_configured_nodes();	/* configured nodes listed in /sys */
+ 	set_numa_max_cpu();	/* size of kernel cpumask_t */
+ 	set_configured_cpus();	/* cpus listed in /sys/devices/system/cpu */
+ 	set_task_constraints(); /* cpus and nodes for current task */
+@@ -579,7 +588,21 @@ set_sizes(void)
+ int
+ numa_num_configured_nodes(void)
+ {
+-	return maxconfigurednode+1;
++	/*
++	* NOTE: this function's behavior matches the documentation (ie: it
++	* returns a count of nodes with memory) despite the poor function
++	* naming.  We also cannot use the similarly poorly named
++	* numa_all_nodes_ptr as it only tracks nodes with memory from which
++	* the calling process can allocate.  Think sparse nodes, memory-less
++	* nodes, cpusets...
++	*/
++	int memnodecount=0, i;
++
++	for (i=0; i <= maxconfigurednode; i++) {
++		if (numa_bitmask_isbitset(numa_memnode_ptr, i))
++			memnodecount++;
++	}
++	return memnodecount;
+ }
+ 
+ int
