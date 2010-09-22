@@ -1,40 +1,50 @@
-From: Mike Frysinger <vapier@gentoo.org>
-Subject: missing sys/stat.h include in shm.c for fstat64()
-Date: Fri, 13 Aug 2010 20:10:37 -0400
-Message-ID: <AANLkTimoKLG4R81Ne7HpTuWbBWbW3t24+iKWqU2prUte@mail.gmail.com>
+From: "Tim Pepper" <lnxninja@linux.vnet.ibm.com>
+Subject: [PATCH 0 of 5] RFC: Handling of sparse, memoryless, and cpuless nodes
+Date: Wed, 22 Sep 2010 11:03:47 -0700
+Message-ID: <20100922180347.GC31877@tpepper-t61p.dolavim.us>
 Mime-Version: 1.0
-Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=gamma;
-        h=domainkey-signature:mime-version:received:sender:received:date
-         :x-google-sender-auth:message-id:subject:from:to:content-type
-         :content-transfer-encoding;
-        bh=9kklWPck3XxlpeGPJ1EJZ15WydOr3lEN3hreZa4sxO4=;
-        b=MO7ESy9UBvkNrX5eCs4T+AUNFnTUXteKrOip3Oj2lil/9vBG1bpm6BLuqCLJ9jTtvi
-         XVhQtWSh3m0V8E8e5ngdxVSS/p2ItGQdKHj/aGaGvKYmoRc3OBJH583TGdr7wIpXcijD
-         gfzxLHpTFLgfracPvTAK9X+7zZJHfXGZG5ZZI=
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="windows-1252"
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
+Cc: Thomas Renninger <trenn@suse.de>, Anton Blanchard <anton@samba.org>, Amit Arora <aarora@linux.vnet.ibm.com>
 
-building on my x86_64 system shows:
-shm.c: In function =91attach_shared=92:
-shm.c:139:2: warning: implicit declaration of function =91fstat64=92
+In response to a bug report where 'numactl --hardware' was segfaulting
+with distro 2.0.3 version I've dug into the current state of
+libnuma/numactl after not having looked at it in quite some time.  The
+following series of patches resulted and hopefully clarifies things a bit
+for the next person who comes along and accounts for the possibility of
+sparsely numbered, memoryless and cpuless nodes in 'numactl --hardware'.
+There are certainly some things in the patches that aren't quite optimal
+and other things I saw that I didn't try to tackle (eg: there is a lot
+of seeming inconsistency around the different "all" node pointers),
+but the updated code works for me and I was trying to limit changes to
+not start driving in the direction of a v3 library (or hwloc?).
 
-and that's simply due to sys/stat.h not being included
+The first 4 patches are relatively minor cleanups.
 
-the homepage doesnt list a git tree or anything, so hand pasting:
+The bulk is in patch 5 which then deals with better handling sparse node
+numbering and fixes parse_numbers() in particular which was experiencing
+a buffer overflow in the face of this topology:
 
---- a/shm.c
-+++ b/shm.c
-@@ -25,6 +25,7 @@
- #include <sys/ipc.h>
- #include <sys/shm.h>
- #include <sys/fcntl.h>
-+#include <sys/stat.h>
- #include <stdarg.h>
- #include <errno.h>
- #include <unistd.h>
--mike
+available: 2 nodes (0,3)
+node 0 cpus: none
+node 0 size: 0 MB
+node 0 free: 0 MB
+node 3 cpus: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+node 3 size: 15360 MB
+node 3 free: 12524 MB
+node distances:
+node 0 3
+ 0: 10 40
+ 3: 40 10
+
+I've tested the changes on "interesting" topology hardware to which I
+have access, but would greatly appreciate if others might do similar.
+
+-- 
+Tim Pepper  <lnxninja@linux.vnet.ibm.com>
+IBM Linux Technology Center
