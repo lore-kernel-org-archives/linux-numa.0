@@ -1,7 +1,7 @@
 From: Cliff Wickman <cpw@sgi.com>
 Subject: [PATCH] libnuma:
-Date: Wed, 06 Oct 2010 12:06:43 -0500
-Message-ID: <E1P3XRz-0003os-Qp@eag09.americas.sgi.com>
+Date: Wed, 06 Oct 2010 17:45:54 -0500
+Message-ID: <E1P3ckE-00056p-4q@eag09.americas.sgi.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
