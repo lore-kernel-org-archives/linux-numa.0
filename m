@@ -1,59 +1,42 @@
-From: Neil Horman <nhorman@tuxdriver.com>
-Subject: Re: numactl download site hosed?
-Date: Fri, 15 Oct 2010 20:27:29 -0400
-Message-ID: <20101016002729.GB6986@localhost.localdomain>
-References: <20101015200753.GE22294@hmsreliant.think-freely.org>
- <20101015202039.GD25620@basil.fritz.box>
- <20101015233003.GA2691@localhost.localdomain>
+From: Tharindu Rukshan Bamunuarachchi <btharindu@gmail.com>
+Subject: NUMA page allocation from next Node
+Date: Tue, 26 Oct 2010 21:57:53 +0530
+Message-ID: <AANLkTik9wVDCYNqspr_LnoYGbbsfArRbH8upzsu650fC@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <20101015233003.GA2691@localhost.localdomain>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=domainkey-signature:received:mime-version:received:from:date
+         :message-id:subject:to:content-type;
+        bh=aUIyvInAAWxJn0DBDg3NItJv4q7z6KAtzmTz+jyKmjU=;
+        b=sURaXCB0wdZLdcuNH7x36YSyD2M6Hg937HNcNpwjhHX3edKXZRF+IwRPr82EyQTY2L
+         ABNXrKylt2Sz/FsZzaUAKwY1wD1X+Wx5Io7vrEK0vC1Xg+0X72iCo+IFyM3HNpluS5JY
+         v0jtdgz5wE62Pup2ul2C++JPXnEda2jHZlVy4=
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Andi Kleen <andi@firstfloor.org>
-Cc: cpw@sgi.com, linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-On Fri, Oct 15, 2010 at 07:30:03PM -0400, Neil Horman wrote:
-> On Fri, Oct 15, 2010 at 10:20:39PM +0200, Andi Kleen wrote:
-> > On Fri, Oct 15, 2010 at 04:07:53PM -0400, Neil Horman wrote:
-> > > Hey guys-
-> > > 	Is something up with the d/l site for numactl/libnuma?
-> > > 
-> > > ftp://oss.sgi.com/www/projects/libnuma/download
-> > > 
-> > > Seems to be completely non-responsive and has been for a few days.  Any ETA on a
-> > > fix?
-> > 
-> > Neil,
-> > 
-> > I just downloaded a file from there and it works fine for me.
-> > Could it be a problem on your end?
-> > 
-> It could be, but Its been like this for several days (about 4), and I've gotten
-> the error from 2 locations now.  I'll see if I can pin down the error a little
-> better
-> Neil
-> 
-Please ignore me.  figured out my problem.  Turns out the ftp clients in firefox
-and chrome aren't speaking to oss.sgi.com properly.  A command line client works
-just fine.
+Dear All,
 
-Sorry for the noise
-Neil
+Today, we experienced abnormal memory allocation behavior.
+I do not know whether this is the expected behavior or due to misconfiguration.
 
-> > -Andi
-> > -- 
-> > ak@linux.intel.com -- Speaking for myself only.
-> > --
-> > To unsubscribe from this list: send the line "unsubscribe linux-numa" in
-> > the body of a message to majordomo@vger.kernel.org
-> > More majordomo info at  http://vger.kernel.org/majordomo-info.html
-> > 
-> --
-> To unsubscribe from this list: send the line "unsubscribe linux-numa" in
-> the body of a message to majordomo@vger.kernel.org
-> More majordomo info at  http://vger.kernel.org/majordomo-info.html
-> 
+I have two node NUMA system and 100G TMPFS mount.
+
+1. When "dd" running freely (without CPU affinity) all memory pages
+were allocated from NODE 0 and then from NODE 1.
+
+2. When "dd" running bound (using taskset) to CPU core in NODE 1 ....
+    All memory pages were started to be allocated from NODE 1.
+    BUT machine stopped responding after exhausting NODE 1.
+    No memory pages were started to be allocated from NODE 0.
+
+Why "dd" cannot allocate memory from NODE 0 when it is running bound
+to NODE 1 CPU core ?
+
+Please help.
+I am using SLES 11 with 2.6.27 kernel.
+__
+Tharindu R Bamunuarachchi.
