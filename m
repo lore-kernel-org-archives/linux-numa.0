@@ -1,60 +1,58 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: Re: segmentation fault in numa_node_to_cpus_v1
-Date: Mon, 1 Nov 2010 17:59:42 -0500
-Message-ID: <20101101225942.GA21509@sgi.com>
-References: <AANLkTi==WBS+fyA116jOjvZTdfYE8=o0EssGymfcXfFz@mail.gmail.com>
+From: Tharindu Rukshan Bamunuarachchi <btharindu@gmail.com>
+Subject: Re: NUMA page allocation from next Node
+Date: Tue, 2 Nov 2010 06:19:14 +0530
+Message-ID: <AANLkTiniu5TZhisMTsEbx+Nmpb2MRaFzaBL60Ric5rcL@mail.gmail.com>
+References: <AANLkTik9wVDCYNqspr_LnoYGbbsfArRbH8upzsu650fC@mail.gmail.com>
+ <20101027213652.GA12345@sgi.com> <AANLkTik3OZf9TM6iS5520GBqxGucVZ39OQKRZYQPhe04@mail.gmail.com>
+ <20101029195235.GA3769@tpepper-t61p.dolavim.us> <AANLkTi=s47jwWEDkUpUQGxZjf=oojyDUj74HKBhi-Tnv@mail.gmail.com>
+ <1288623553.3229.24.camel@useless.localdomain> <20101101180059.GJ25817@basil.fritz.box>
 Mime-Version: 1.0
+Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <AANLkTi==WBS+fyA116jOjvZTdfYE8=o0EssGymfcXfFz@mail.gmail.com>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=domainkey-signature:received:mime-version:received:in-reply-to
+         :references:from:date:message-id:subject:to:cc:content-type
+         :content-transfer-encoding;
+        bh=48pkYML3o4EFNs+W240mB3LYZ5rA+UyLyMoPOLWQfnA=;
+        b=reqwri7vwz1D+qTJKjTNg835Wg7Shth36X+vjmN3H6rG7xHDVewjkVIUHgQXZbwi67
+         JLjY5CPUpoZFefX+tV9g/Jb7lamTNFbWCARJif9LL7uXkd6bybVJit2uhQr0nQ+v54wd
+         00iRTVJMaeS9NO3Rk0W2mZkPN2zqSMREJOCYs=
+In-Reply-To: <20101101180059.GJ25817@basil.fritz.box>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Michael Spiegel <michael.m.spiegel@gmail.com>
-Cc: linux-numa@vger.kernel.org
+Content-Type: text/plain; charset="utf-8"
+To: Andi Kleen <andi@firstfloor.org>
+Cc: Lee Schermerhorn <Lee.Schermerhorn@hp.com>, Tim Pepper <lnxninja@linux.vnet.ibm.com>, linux-numa@vger.kernel.org
 
-On Mon, Nov 01, 2010 at 03:52:59PM -0400, Michael Spiegel wrote:
-> Hi,
-> 
-> I'm trying to run the HotSpot Java VM on an SGI UV 1000 with 4096
-> cores.  When I enable the NUMA-aware garbage collection algorithm, I
-> get a segmentation fault as the virtual machine is initializing.  The
-> sigsegv is occurring at one of the memcpy's in numa_node_to_cpus_v1,
-> although I'm afraid I can't determine whether libnuma is being called
-> correctly or incorrectly.  I am testing on a system that has numactl
-> 2.0.5.
-> 
-> Thanks,
-> --Michael
+Andi/Lee/Tim/Scott/Cliff/Jiahua,
 
-Hi Michael,
+Thankx a lot for your valuable inputs/advices.
 
-  I see that Scott Lundal gave you a possible fix.
-  There were some important corrections added to the latest version, so
-  if you could try building numactl/libnuma from numactl-2.0.6-rc3.tar.gz 
-  that would be an interesting test.
-  (ftp://oss.sgi.com/www/projects/libnuma/download/)
-> 
-> #6  <signal handler called>
-> #7  0x00007f4066fb9ad0 in memcpy () from /lib64/libc.so.6
-> #8  0x00007f40658d4c6a in numa_node_to_cpus_v1 (node=132, buffer=0x40112d40,
->    bufferlen=<value optimized out>) at libnuma.c:1203
-> #9  0x00007f4066a85255 in os::Linux::rebuild_cpu_to_node_map() ()
->   from /usr/ue/0/mspiegel/jdk1.6.0_22/jre/lib/amd64/server/libjvm.so
-> #10 0x00007f4066a8502f in os::Linux::libnuma_init() ()
->   from /usr/ue/0/mspiegel/jdk1.6.0_22/jre/lib/amd64/server/libjvm.so
-> #11 0x00007f4066a86c38 in os::init_2() ()
->   from /usr/ue/0/mspiegel/jdk1.6.0_22/jre/lib/amd64/server/libjvm.so
-> #12 0x00007f4066b81c4d in Threads::create_vm(JavaVMInitArgs*, bool*) ()
->   from /usr/ue/0/mspiegel/jdk1.6.0_22/jre/lib/amd64/server/libjvm.so
-> --
-> To unsubscribe from this list: send the line "unsubscribe linux-numa" in
-> the body of a message to majordomo@vger.kernel.org
-> More majordomo info at  http://vger.kernel.org/majordomo-info.html
+__
+Tharindu R Bamunuarachchi.
 
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651) 683-3824
+
+
+
+On Mon, Nov 1, 2010 at 11:30 PM, Andi Kleen <andi@firstfloor.org> wrote=
+:
+>> Because the SLIT on the IBM platform has distances > 20. =C2=A0Looks=
+ like IBM
+>> is populating the SLIT on those platforms with "real" values. =C2=A0=
+The HP
+>> bios is not supplying a slit, letting the remote distances default t=
+o
+>> 20. =C2=A0That is the threshold for setting zone_reclaim_mode. =C2=A0=
+A patch was
+>> submitted recently to bump the threshold to ~30. =C2=A0Now that vend=
+ors are
+>> starting to populate the SLIT with values > 20, we've begun to see t=
+he
+>> behavior that you experienced.
+>
+> I think it's intentional by the vendors: they use it a way to make
+> Linux behave like they want.
+>
+> -Andi
+>
