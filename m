@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 5/14] Shared Policy: fix show_numa_maps()
-Date: Thu, 11 Nov 2010 14:12:33 -0500
-Message-ID: <20101111191233.12370.94968.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 6/14] Shared Policy: Factor alloc_page_pol routine
+Date: Thu, 11 Nov 2010 14:12:41 -0500
+Message-ID: <20101111191241.12370.51838.sendpatchset@zaphod.localdomain>
 References: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
@@ -13,482 +13,298 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Shared Policy Infrastructure - fix show_numa_maps()
+Shared Policy Infrastructure - Factor alloc_page_pol routine
 
-This patch updates the procfs numa_maps display to handle multiple
-shared policy ranges on a single vma.  numa_maps() still uses the
-procfs task maps infrastructure, but provides wrappers around the
-maps seq_file ops to handle shared policy "submaps", if any.
+Implement alloc_page_pol() to allocate a page given a policy and
+an offset [for interleaving].  No vma nor addr needed.  This
+function will be used to allocate page_cache pages--e.g., for tmpfs
+files--given the policy at a given page offset, simplifying the
+shmem page allocation functions.
 
-This fixes a problem with numa_maps for shared mappings:
+Revise alloc_page_vma() to simply call alloc_page_pol() after looking
+up the vma policy, to eliminate duplicate code.  This change rippled
+into the interleaving functions.  I was able to eliminate
+interleave_nid() by computing the offset at the call sites where it
+was not already available and calling [modified] offset_il_node()
+directly.
 
-Before this [shared policy] patch series, numa_maps could show you
-different results for shared mappings depending on which task you
-examined.  A task which has installed shared policies on sub-ranges
-of the shared region will show the policies on the sub-ranges, as the
-vmas for that task were split when the policies were installed.
-Another task that shares the region, but didn't install any policies,
-or installed policies on a different region or set of regions will
-show a different policy/range or set thereof, based on the VMAs
-of that task.  By displaying the policies directly from the shared
-policy structure, we now see the same info--the correct effective
-mempolicy for each address range--from each task that maps the segment.
+	removed vma arg from offset_il_node(), as it wasn't
+	used and is not available when called from
+	alloc_page_pol().
 
-The patch expands the proc_maps_private struct [#ifdef CONFIG_NUMA]
-to track the existence of and progress through a submap for the
-"current" vma.  For vmas with shared policy submaps, a new
-function--get_numa_submap()--in mm/mempolicy.c allocates and
-populates an array of the policy ranges in the shared policy.
-To facilitate this, the shared policy struct tracks the number
-of ranges [sp_nodes] in the tree.
-
-The nm_* numa_map seq_file wrappers pass the range to be displayed
-to show_numa_map() via the saddr and eaddr members added to the
-proc_maps_private struct.  The patch modifies show_numa_map() to
-use these members, where appropriate, instead of vm_start, vm_end.
-
-As before, once the internal page size buffer is full, seq_read()
-suspends the display, drops the mmap_sem and exits the read.
-During this time the vma list can change.  However, even within a
-single seq_read(), the shared_policy "submap" can be changed by
-other mappers.  We could prevent this by holding the shared policy
-spin_lock or otherwise holding off other mappers.  That would also
-hold off other tasks faulting in pages, attempting to look up the
-policy for that offset, unless we convert the lock to reader/writer.
-
-It doesn't seem worth the effort, as the numa_map is only a snap_shot
-in any case.  So, this patch makes a best effort [at least as good as
-unpatched task map code, I think] to perform a single scan over the
-address space, displaying the policies and page state/location
-for policy ranges "snapped" under spin lock into the "submap"
-array mentioned above.
-
-NOTE:  this patch adds a fair bit of code to the numa maps display.
-If necessary, I can make numa_maps a separately configurable option.
-E.g., in support of, say, embedded systems that use numa [sh?] and
-want/need /proc, but don't need numa_maps nor want the overhead.
+Note:  re: alloc_page_vma() -- can be called w/ vma == NULL via
+read_swap_cache_async() from try_to_unuse().  Can't compute a page
+offset in this case.  This means that pages read by "swapoff"
+don't/can't follow vma policy.  This is current behavior.  Similarly,
+swapin readahead reads multiple swap pages, almost certainly associated
+with different tasks, with the vma from the first swap page read--the
+one that caused the fault.  Again, we can't compute the correct policy
+for those pages, and this is current behavior.
 
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
- Documentation/vm/numa_memory_policy.txt |   20 +--
- fs/proc/task_mmu.c                      |  186 +++++++++++++++++++++++++++++++-
- include/linux/mempolicy.h               |    5 
- include/linux/mm.h                      |    6 +
- include/linux/proc_fs.h                 |   12 ++
- include/linux/shared_policy.h           |    3 
- mm/mempolicy.c                          |   58 +++++++++
- 7 files changed, 271 insertions(+), 19 deletions(-)
+ include/linux/gfp.h |    3 +
+ include/linux/mm.h  |   12 ++++-
+ mm/hugetlb.c        |   10 ++++
+ mm/mempolicy.c      |  107 ++++++++++++++++++++++++++++------------------------
+ 4 files changed, 81 insertions(+), 51 deletions(-)
 
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/proc_fs.h
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/gfp.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/proc_fs.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/proc_fs.h
-@@ -286,12 +286,24 @@ static inline struct net *PDE_NET(struct
- 	return pde->parent->data;
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/gfp.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/gfp.h
+@@ -327,10 +327,13 @@ alloc_pages(gfp_t gfp_mask, unsigned int
  }
- 
-+struct mpol_range {
-+	unsigned long saddr;
-+	unsigned long eaddr;
-+};
-+
- struct proc_maps_private {
- 	struct pid *pid;
- 	struct task_struct *task;
- #ifdef CONFIG_MMU
- 	struct vm_area_struct *tail_vma;
+ extern struct page *alloc_page_vma(gfp_t gfp_mask,
+ 			struct vm_area_struct *vma, unsigned long addr);
++struct mempolicy;
++extern struct page *alloc_page_pol(gfp_t, struct mempolicy *, pgoff_t);
+ #else
+ #define alloc_pages(gfp_mask, order) \
+ 		alloc_pages_node(numa_node_id(), gfp_mask, order)
+ #define alloc_page_vma(gfp_mask, vma, addr) alloc_pages(gfp_mask, 0)
++#define alloc_page_pol(gfp_mask, pol, off)  alloc_pages(gfp_mask, 0)
  #endif
-+
-+#ifdef CONFIG_NUMA
-+	struct vm_area_struct *vma;	/* preserved over seq_reads */
-+	unsigned long saddr;
-+	unsigned long eaddr;		/* preserved over seq_reads */
-+	struct mpol_range *range, *ranges; /* preserved ... */
-+#endif
- };
+ #define alloc_page(gfp_mask) alloc_pages(gfp_mask, 0)
  
- #endif /* _LINUX_PROC_FS_H */
 Index: linux-2.6.36-mmotm-101103-1217/include/linux/mm.h
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/include/linux/mm.h
 +++ linux-2.6.36-mmotm-101103-1217/include/linux/mm.h
-@@ -1243,6 +1243,12 @@ static inline pgoff_t vma_mpol_pgoff(str
+@@ -1235,15 +1235,23 @@ extern void setup_per_cpu_pageset(void);
+ 
+ /*
+  * Address to offset for policy lookup and interleave calculation.
+- * Placed here because it needs struct vma definition.
++ * Placed here because it needs struct vma definition and we
++ * can't easily include mm.h in mempolicy.h, nor can we include
++ * hugetlb.h here.  Thus, the extern below.
+  */
+ static inline pgoff_t vma_mpol_pgoff(struct vm_area_struct *vma,
+ 						unsigned long addr)
+ {
++	extern pgoff_t vma_huge_mpol_offset(struct vm_area_struct *,
++						unsigned long);
++
++	if (unlikely(vma->vm_flags & VM_HUGETLB))
++		return vma_huge_mpol_offset(vma, addr);
++
  	return ((addr - vma->vm_start) >> PAGE_SHIFT) + vma->vm_pgoff;
  }
  
-+static inline pgoff_t vma_mpol_addr(struct vm_area_struct *vma,
-+						pgoff_t pgoff)
-+{
-+	return ((pgoff - vma->vm_pgoff) << PAGE_SHIFT) + vma->vm_start;
-+}
-+
- extern void zone_pcp_update(struct zone *zone);
- 
- /* nommu.c */
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/mempolicy.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
-@@ -235,6 +235,11 @@ static inline int vma_migratable(struct
- 	return 1;
- }
- 
-+struct seq_file;
-+extern int show_numa_map(struct seq_file *, void *);
-+struct mpol_range;
-+extern struct mpol_range *get_numa_submap(struct vm_area_struct *);
-+
- #else
- 
- struct mempolicy {};
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/shared_policy.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-@@ -26,7 +26,8 @@ struct sp_node {
- 
- struct shared_policy {
- 	struct rb_root root;
--	spinlock_t lock;	/* protects rb tree */
-+	spinlock_t     lock;		/* protects rb tree */
-+	int            nr_sp_nodes;	/* for numa_maps */
- };
- 
- extern struct shared_policy *mpol_shared_policy_new(
+-static inline pgoff_t vma_mpol_addr(struct vm_area_struct *vma,
++static inline unsigned long vma_mpol_addr(struct vm_area_struct *vma,
+ 						pgoff_t pgoff)
+ {
+ 	return ((pgoff - vma->vm_pgoff) << PAGE_SHIFT) + vma->vm_start;
 Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
 +++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-@@ -2108,6 +2108,8 @@ static void sp_insert(struct shared_poli
+@@ -35,6 +35,7 @@
+  *                use the process policy. This is what Linux always did
+  *		  in a NUMA aware kernel and still does by, ahem, default.
+  *
++//TODO:  following needs paragraph rewording.  haven't figured out what to say.
+  * The process policy is applied for most non interrupt memory allocations
+  * in that process' context. Interrupts ignore the policies and always
+  * try to allocate on the local CPU. The VMA policy is only applied for memory
+@@ -50,15 +51,15 @@
+  * Same with GFP_DMA allocations.
+  *
+  * For shmfs/tmpfs/hugetlbfs shared memory the policy is shared between
+- * all users and remembered even when nobody has memory mapped.
++ * all users and remembered even when nobody has memory mapped. Shared
++ * policies handle mempolicies on sub-ranges of the object using a
++ * red/black tree.  These policies persist until explicitly removed or
++ * the backing file is destroyed.
+  */
+ 
+ /* Notebook:
+-   fix mmap readahead to honour policy and enable policy for any page cache
+-   object
+    statistics for bigpages
+-   global policy for page cache? currently it uses process policy. Requires
+-   first item above.
++   global policy for page cache?
+    handle mremap for shared memory (currently ignored for the policy)
+    grows down?
+    make bind policy root only? It can trigger oom much faster and the
+@@ -1671,9 +1672,10 @@ unsigned slab_node(struct mempolicy *pol
  	}
- 	rb_link_node(&new->nd, parent, p);
- 	rb_insert_color(&new->nd, &sp->root);
-+ 	++sp->nr_sp_nodes;
-+
- 	pr_debug("inserting %lx-%lx: %d\n", new->start, new->end,
- 		 new->policy ? new->policy->mode : 0);
  }
-@@ -2137,6 +2139,7 @@ static void sp_delete(struct shared_poli
- 	rb_erase(&n->nd, &sp->root);
- 	mpol_put(n->policy);
- 	kmem_cache_free(sn_cache, n);
-+	--sp->nr_sp_nodes;
+ 
+-/* Do static interleaving for a VMA with known offset. */
+-static unsigned offset_il_node(struct mempolicy *pol,
+-		struct vm_area_struct *vma, unsigned long off)
++/*
++ * Do static interleaving for a policy with known offset.
++ */
++static unsigned offset_il_node(struct mempolicy *pol, pgoff_t off)
+ {
+ 	unsigned nnodes = nodes_weight(pol->v.nodes);
+ 	unsigned target;
+@@ -1691,28 +1693,6 @@ static unsigned offset_il_node(struct me
+ 	return nid;
  }
  
- static struct sp_node *sp_alloc(unsigned long start, unsigned long end,
-@@ -2256,6 +2259,7 @@ put_free:
- 	}
- 	sp->root = RB_ROOT;		/* empty tree == default mempolicy */
- 	spin_lock_init(&sp->lock);
-+	sp->nr_sp_nodes = 0;
+-/* Determine a node number for interleave */
+-static inline unsigned interleave_nid(struct mempolicy *pol,
+-		 struct vm_area_struct *vma, unsigned long addr, int shift)
+-{
+-	if (vma) {
+-		unsigned long off;
+-
+-		/*
+-		 * for small pages, there is no difference between
+-		 * shift and PAGE_SHIFT, so the bit-shift is safe.
+-		 * for huge pages, since vm_pgoff is in units of small
+-		 * pages, we need to shift off the always 0 bits to get
+-		 * a useful offset.
+-		 */
+-		BUG_ON(shift < PAGE_SHIFT);
+-		off = vma->vm_pgoff >> (shift - PAGE_SHIFT);
+-		off += (addr - vma->vm_start) >> shift;
+-		return offset_il_node(pol, vma, off);
+-	} else
+-		return interleave_nodes(pol);
+-}
+-
+ #ifdef CONFIG_HUGETLBFS
+ /*
+  * huge_zonelist(@vma, @addr, @gfp_flags, @mpol)
+@@ -1739,8 +1719,9 @@ struct zonelist *huge_zonelist(struct vm
+ 	*nodemask = NULL;	/* assume !MPOL_BIND */
  
- 	if (new) {
- 		err = mpol_set_shared_policy(sp, 0UL, TASK_SIZE >> PAGE_SHIFT,
-@@ -2740,11 +2744,11 @@ int show_numa_map(struct seq_file *m, vo
- 	if (!md)
- 		return 0;
- 
--	pol = get_vma_policy(priv->task, vma, vma->vm_start);
-+	pol = get_vma_policy(priv->task, vma, priv->saddr);
- 	mpol_to_str(buffer, sizeof(buffer), pol, 0);
- 	mpol_cond_put(pol);
- 
--	seq_printf(m, "%08lx %s", vma->vm_start, buffer);
-+	seq_printf(m, "%08lx %s", priv->saddr, buffer);
- 
- 	if (file) {
- 		seq_printf(m, " file=");
-@@ -2757,10 +2761,10 @@ int show_numa_map(struct seq_file *m, vo
- 	}
- 
- 	if (is_vm_hugetlb_page(vma)) {
--		check_huge_range(vma, vma->vm_start, vma->vm_end, md);
-+		check_huge_range(vma, priv->saddr, priv->eaddr, md);
- 		seq_printf(m, " huge");
+ 	if (unlikely((*mpol)->mode == MPOL_INTERLEAVE)) {
+-		zl = node_zonelist(interleave_nid(*mpol, vma, addr,
+-				huge_page_shift(hstate_vma(vma))), gfp_flags);
++		zl = node_zonelist(
++			offset_il_node(*mpol, vma_mpol_pgoff(vma, addr)),
++			gfp_flags);
  	} else {
--		check_pgd_range(vma, vma->vm_start, vma->vm_end,
-+		check_pgd_range(vma, priv->saddr, priv->eaddr,
- 			&node_states[N_HIGH_MEMORY], MPOL_MF_STATS, md);
- 	}
- 
-@@ -2799,3 +2803,49 @@ out:
- 		m->version = (vma != priv->tail_vma) ? vma->vm_start : 0;
- 	return 0;
+ 		zl = policy_zonelist(gfp_flags, *mpol);
+ 		if ((*mpol)->mode == MPOL_BIND)
+@@ -1859,31 +1840,27 @@ static struct page *alloc_page_interleav
  }
+ 
+ /**
+- * 	alloc_page_vma	- Allocate a page for a VMA.
++ * alloc_page_pol() -- allocate a page based on policy,offset.
+  *
+- * 	@gfp:
++ * @gfp   - gfp mask [flags + zone] for allocation
+  *      %GFP_USER    user allocation.
+  *      %GFP_KERNEL  kernel allocations,
+  *      %GFP_HIGHMEM highmem/user allocations,
+  *      %GFP_FS      allocation should not call back into a file system.
+  *      %GFP_ATOMIC  don't sleep.
+  *
+- * 	@vma:  Pointer to VMA or NULL if not available.
+- *	@addr: Virtual Address of the allocation. Must be inside the VMA.
++ * @pol   - policy to use for allocation
++ * @pgoff - page offset for interleaving -- used only if interleave policy
+  *
+- * 	This function allocates a page from the kernel page pool and applies
+- *	a NUMA policy associated with the VMA or the current process.
+- *	When VMA is not NULL caller must hold down_read on the mmap_sem of the
+- *	mm_struct of the VMA to prevent it from going away. Should be used for
+- *	all allocations for pages that will be mapped into
+- * 	user space. Returns NULL when no page can be allocated.
++ *	This function allocates a page from the kernel page pool and applies
++ *	the NUMA memory policy @pol, possibly indexed by @pgoff.  Should be
++ *	used for all allocations for anonymous pages that will be mapped into
++ *	user space.  Returns NULL when no page can be allocated.
+  *
+- *	Should be called with the mm_sem of the vma hold.
++ * Note:  extra ref on shared policies dropped on return.
+  */
+-struct page *
+-alloc_page_vma(gfp_t gfp, struct vm_area_struct *vma, unsigned long addr)
++struct page *alloc_page_pol(gfp_t gfp, struct mempolicy *pol, pgoff_t pgoff)
+ {
+-	struct mempolicy *pol = get_vma_policy(current, vma, addr);
+ 	struct zonelist *zl;
+ 	struct page *page;
+ 
+@@ -1891,7 +1868,7 @@ alloc_page_vma(gfp_t gfp, struct vm_area
+ 	if (unlikely(pol->mode == MPOL_INTERLEAVE)) {
+ 		unsigned nid;
+ 
+-		nid = interleave_nid(pol, vma, addr, PAGE_SHIFT);
++		nid = offset_il_node(pol, pgoff);
+ 		mpol_cond_put(pol);
+ 		page = alloc_page_interleave(gfp, 0, nid);
+ 		put_mems_allowed();
+@@ -1902,8 +1879,8 @@ alloc_page_vma(gfp_t gfp, struct vm_area
+ 		/*
+ 		 * slow path: ref counted shared policy
+ 		 */
+-		struct page *page =  __alloc_pages_nodemask(gfp, 0,
+-						zl, policy_nodemask(gfp, pol));
++		struct page *page =  __alloc_pages_nodemask(gfp, 0, zl,
++						policy_nodemask(gfp, pol));
+ 		__mpol_put(pol);
+ 		put_mems_allowed();
+ 		return page;
+@@ -1915,6 +1892,38 @@ alloc_page_vma(gfp_t gfp, struct vm_area
+ 	put_mems_allowed();
+ 	return page;
+ }
++EXPORT_SYMBOL(alloc_page_pol);
 +
-+/*
-+ * alloc/populate array of shared policy ranges for show_numa_map()
++/**
++ *	alloc_page_vma	- Allocate a page for a VMA.
++ *
++ *	@gfp:
++ *      %GFP_USER    user allocation.
++ *      %GFP_KERNEL  kernel allocations,
++ *      %GFP_HIGHMEM highmem/user allocations,
++ *      %GFP_FS      allocation should not call back into a file system.
++ *      %GFP_ATOMIC  don't sleep.
++ *
++ *	@vma:  Pointer to VMA or NULL if not available.
++ *	@addr: Virtual Address of the allocation. Must be inside the VMA.
++ *
++ *	This function allocates a page from the kernel page pool and applies
++ *	a NUMA policy associated with the VMA or the current process.
++ *	When VMA is not NULL caller must hold down_read on the mmap_sem of the
++ *	mm_struct of the VMA to prevent it from going away. Should be used for
++ *	all allocations for anonymous pages that will be mapped into
++ *	user space. Returns NULL when no page can be allocated.
 + */
-+struct mpol_range *get_numa_submap(struct vm_area_struct *vma)
++struct page *
++alloc_page_vma(gfp_t gfp, struct vm_area_struct *vma, unsigned long addr)
 +{
-+	struct shared_policy *sp;
-+	struct mpol_range *ranges, *range;
-+	struct rb_node *rbn;
-+	int nranges;
++	struct mempolicy *pol = get_vma_policy(current, vma, addr);
++	pgoff_t pgoff = 0;
 +
-+	BUG_ON(!vma->vm_file);
-+	sp = mapping_shared_policy(vma->vm_file->f_mapping);
-+	if (!sp)
-+		return NULL;
-+
-+	nranges = sp->nr_sp_nodes;
-+	if (!nranges)
-+		return NULL;
-+
-+	ranges = kzalloc((nranges + 1) * sizeof(*ranges), GFP_KERNEL);
-+	if (!ranges)
-+		return NULL;	/* pretend there are none */
-+
-+	range = ranges;
-+	spin_lock(&sp->lock);
-+	/*
-+	 * # of ranges could have changes since we checked, but that is
-+	 * unlikely, so this is close enough [as long as it's safe].
-+	 */
-+	rbn = rb_first(&sp->root);
-+	/*
-+	 * count nodes to ensure we leave one empty range struct
-+	 * in case node added between check and alloc
-+	 */
-+	while (rbn && nranges--) {
-+		struct sp_node *spn = rb_entry(rbn, struct sp_node, nd);
-+		range->saddr = vma_mpol_addr(vma, spn->start);
-+		range->eaddr = vma_mpol_addr(vma, spn->end);
-+		range++;
-+		rbn = rb_next(rbn);
-+	}
-+
-+	spin_unlock(&sp->lock);
-+	return ranges;
++	if (likely(vma))
++		pgoff = vma_mpol_pgoff(vma, addr);
++	return alloc_page_pol(gfp, pol, pgoff);
 +}
-Index: linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
+ 
+ /**
+  * 	alloc_pages_current - Allocate pages.
+Index: linux-2.6.36-mmotm-101103-1217/mm/hugetlb.c
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/task_mmu.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
-@@ -818,12 +818,190 @@ const struct file_operations proc_pagema
- #endif /* CONFIG_PROC_PAGE_MONITOR */
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/hugetlb.c
++++ linux-2.6.36-mmotm-101103-1217/mm/hugetlb.c
+@@ -230,6 +230,16 @@ pgoff_t linear_hugepage_index(struct vm_
+ }
  
- #ifdef CONFIG_NUMA
--extern int show_numa_map(struct seq_file *m, void *v);
-+/*
-+ * numa_maps uses procfs task maps file operations, with wrappers
-+ * to handle mpol submaps--policy ranges within a vma
+ /*
++ * As above, given just vma and address.
++ * For computing huge page offset for interleave mempolicy
 + */
-+
-+/*
-+ * start processing a new vma for show_numa_maps
-+ */
-+static void nm_vma_start(struct proc_maps_private *priv,
-+			struct vm_area_struct *vma)
++pgoff_t vma_huge_mpol_offset(struct vm_area_struct *vma,
++					unsigned long address)
 +{
-+	if (!vma)
-+		return;
-+	priv->vma = vma;	/* saved across read()s */
-+
-+	priv->saddr = vma->vm_start;
-+	if (!(vma->vm_flags & VM_SHARED) || !vma->vm_file ||
-+		!vma->vm_file->f_mapping->spolicy) {
-+		/*
-+		 * usual case:  no submap
-+		 */
-+		priv->eaddr = vma->vm_end;
-+		return;
-+	}
-+
-+	priv->range = priv->ranges = get_numa_submap(vma);
-+	if (!priv->range) {
-+		priv->eaddr = vma->vm_end;	/* empty shared policy */
-+		return;
-+	}
-+
-+	/*
-+	 * restart suspended submap where we left off
-+	 */
-+	while (priv->range->eaddr && priv->range->eaddr < priv->eaddr)
-+		++priv->range;
-+
-+	if (!priv->range->eaddr)
-+		priv->eaddr = vma->vm_end;
-+	else if (priv->saddr < priv->range->saddr)
-+		priv->eaddr = priv->range->saddr; /* show gap [default pol] */
-+	else
-+		priv->eaddr = priv->range->eaddr; /* show range */
++	return vma_hugecache_offset(hstate_vma(vma), vma, address);
 +}
 +
 +/*
-+ * done with numa_maps vma:  reset so we start a new
-+ * vma on next seq_read.
-+ */
-+static void nm_vma_stop(struct proc_maps_private *priv)
-+{
-+	kfree(priv->ranges);
-+	priv->ranges = priv->range = NULL;
-+	priv->vma = NULL;
-+}
-+
-+/*
-+ * Advance to next vma in mm or next subrange in vma.
-+ * mmap_sem held during a single seq_read(), but shared
-+ * policy ranges can be modified at any time by other
-+ * mappers.  We just continue to display the ranges we
-+ * found when we started the vma.
-+ */
-+static void *nm_next(struct seq_file *m, void *v, loff_t *pos)
-+{
-+	struct proc_maps_private *priv = m->private;
-+	struct vm_area_struct *vma = v;
-+
-+	if (!priv->range || priv->eaddr >= vma->vm_end) {
-+		/*
-+		 * usual case:  no submap or end of vma
-+		 * re: '>=' -- in case we got here from nm_start()
-+		 * and vma @ pos truncated to < priv->eaddr
-+		 */
-+		nm_vma_stop(priv);
-+		vma = m_next(m, v, pos);
-+		nm_vma_start(priv, vma);
-+		return vma;
-+	}
-+
-+	/*
-+	 * Advance to next range in submap
-+	 */
-+	priv->saddr = priv->eaddr;
-+	if (priv->eaddr == priv->range->saddr) {
-+		/*
-+		 * just processed a gap in the submap
-+		 */
-+		priv->eaddr = min(priv->range->eaddr, vma->vm_end);
-+		return vma;	/* show the range */
-+	}
-+
-+	++priv->range;
-+	if (!priv->range->eaddr)
-+		priv->eaddr = vma->vm_end;	/* past end of ranges */
-+	else if (priv->saddr < priv->range->saddr)
-+		priv->eaddr = priv->range->saddr; /* gap in submap */
-+	else
-+		priv->eaddr = min(priv->range->eaddr, vma->vm_end);
-+
-+	return vma;
-+}
-+
-+/*
-+ * [Re]start scan for new seq_read().
-+ * N.B., much could have changes in mm, as we dropped the mmap_sem
-+ * between reads().  Need to call m_start() to find vma at pos.
-+ */
-+static void *nm_start(struct seq_file *m, loff_t *pos)
-+{
-+	struct proc_maps_private *priv = m->private;
-+	struct vm_area_struct *vma;
-+
-+	if (!priv->range) {
-+		/*
-+		 * usual case:  1st after open, or finished prev vma
-+		 */
-+		vma = m_start(m, pos);
-+		nm_vma_start(priv, vma);
-+		return vma;
-+	}
-+
-+	/*
-+	 * Continue with submap of "current" vma.  However, vma could have
-+	 * been unmapped, split, truncated, ... between read()s.
-+	 * Reset "last_addr" to simulate seek;  find vma by 'pos'.
-+	 */
-+	m->version = 0;
-+	--(*pos);		/* seq_read() incremented it */
-+	vma = m_start(m, pos);
-+	if (vma != priv->vma)
-+		goto new_vma;
-+	/*
-+	 * Same vma address as where we left off, but could have different
-+	 * ranges or could be entirely different vma.
-+	 */
-+	if (vma->vm_start > priv->eaddr)
-+		goto new_vma;	/* starts past last range displayed */
-+	if (priv->eaddr < vma->vm_end) {
-+		/*
-+		 * vma at pos still covers eaddr--where we left off.  Submap
-+		 * could have changed, but we'll keep reporting ranges we found
-+		 * earlier up to vm_end.
-+		 * We hope it is very unlikely that submap changed.
-+		 */
-+		return nm_next(m, vma, pos);
-+	}
-+
-+	/*
-+	 * Already reported past end of vma; find next vma past eaddr
-+	 */
-+	while (vma && vma->vm_end < priv->eaddr)
-+		vma = m_next(m, vma, pos);
-+
-+new_vma:
-+	/*
-+	 * new vma at pos;  continue from ~ last eaddr
-+	 */
-+	nm_vma_stop(priv);
-+	nm_vma_start(priv, vma);
-+	return vma;
-+}
-+
-+/*
-+ * Suspend display of numa_map--e.g., buffer full?
-+ */
-+static void nm_stop(struct seq_file *m, void *v)
-+{
-+	struct proc_maps_private *priv = m->private;
-+	struct vm_area_struct *vma = v;
-+
-+	if (!vma || priv->eaddr >= vma->vm_end)
-+		nm_vma_stop(priv);
-+	/*
-+	 * leave state in priv for nm_start(); but drop the
-+	 * mmap_sem and unref the mm
-+	 */
-+	m_stop(m, v);
-+}
- 
- static const struct seq_operations proc_pid_numa_maps_op = {
--        .start  = m_start,
--        .next   = m_next,
--        .stop   = m_stop,
-+        .start  = nm_start,
-+        .next   = nm_next,
-+        .stop   = nm_stop,
-         .show   = show_numa_map,
- };
- 
-Index: linux-2.6.36-mmotm-101103-1217/Documentation/vm/numa_memory_policy.txt
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/Documentation/vm/numa_memory_policy.txt
-+++ linux-2.6.36-mmotm-101103-1217/Documentation/vm/numa_memory_policy.txt
-@@ -130,16 +130,16 @@ most general to most specific:
- 	task policy, if any, else System Default Policy.
- 
- 	The shared policy infrastructure supports different policies on subset
--	ranges of the shared object.  However, Linux still splits the VMA of
--	the task that installs the policy for each range of distinct policy.
--	Thus, different tasks that attach to a shared memory object can have
--	different VMA configurations mapping that one shared object.  This
--	can be seen by examining the /proc/<pid>/numa_maps of tasks sharing
--	a shared memory region.  When one task has installed shared policy on
--	one or more ranges of the region, the numa_maps of that task will
--	show different policies than the numa_maps of other tasks mapping the
--	shared object.  However, the installed shared policy with be used for
--	all pages allocated for the shared object by any of the attached tasks.
-+	ranges of the shared object.  However, before Linux 2.6.XX, the kernel
-+	still split the VMA of the task that installed the policy for each
-+	range of distinct policy.  Thus, different tasks that attach to a
-+	shared memory segment could have different VMA configurations mapping
-+	that one shared object.  This was visible by examining the
-+	/proc/<pid>/numa_maps of tasks sharing the shared memory region.
-+	As of 2.6.XX, Linux no longer splits the VMA that maps a shared object
-+	to install a memory policy on a sub-range of the object.  The
-+	/proc/<pid>/numa_maps of all tasks sharing a shared memory region now
-+	show the same set of memory policy ranges.
- 
- 	When installing shared policy on a shared object, the virtual address
- 	range specified can be viewed as a "direct mapped", linear window onto
+  * Return the size of the pages allocated when backing a VMA. In the majority
+  * cases this will be same size as used by the page table entries.
+  */
