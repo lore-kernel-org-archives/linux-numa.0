@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 12/14] Shared Policy: mapped file policy persistence model
-Date: Thu, 11 Nov 2010 14:13:31 -0500
-Message-ID: <20101111191331.12370.15010.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 13/14] Shared Policy: per cpuset mapped file policy control
+Date: Thu, 11 Nov 2010 14:13:39 -0500
+Message-ID: <20101111191339.12370.87740.sendpatchset@zaphod.localdomain>
 References: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
@@ -13,286 +13,293 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Shared Policy Infrastructure - define mapped file policy persistence model
+Shared Policy Infrastracture - per cpuset mapped file policy control
 
-This patch starts the process of supporting optional shared policy on
-shared memory mapped files.
+As for shared hugetlbfs file mappings, add a per cpuset
+"shared_file_policy" control file to enable shared file policy
+for tasks in the cpuset.  Default is disabled, resulting in
+the old behavior--i.e., we continue to ignore mbind() on
+address ranges backed by shared file mappings.  The
+"shared_file_policy" file depends on CONFIG_NUMA.
 
-Mapped file policy applies to a range of a linearly memory mapped file
-mmap()ed with the MAP_SHARED flag.  The mapping serves as a linear
-window onto the mapped range.  Retain the shared policy until the last
-shared mapping is removed, so that cached files do not retain policies
-installed by defunct applications.
+Why "per cpuset"?  cpusets are numa-aware task groupings and
+memory policy is a numa concept.  Applications that need/want
+shared file policy can be grouped in a cpuset with this feature
+enabled, while other applications in other cpusets need not see
+this feature.
 
-Use rcu deferred free to close possible race between last shared
-mapper removing the shared policy and non-mmap page cache access.
+The default may be overridden--e.g., to enabled--on the kernel
+command line using the "shared_file_policy_default" parameter.
+When cpusets are configured, this policy sets the default value
+of "shared_file_policy" for the top cpuset, which is then inherited
+by all subsequently created descendant cpusets.  When cpusets are
+not configured, this parameter sets the "shared_file_policy_enabled"
+flag for the init process, which is then inherited by all descendant
+processes.
 
-Shmem segments [including SHM_HUGETLB segments] look like shared
-mapped files to the shared policy infrastructure.  The policy
-persistence model for shmem segments is that once a shared policy
-is applied, it remains as long as the segment exists.  To retain this
-behavior, define a shared policy persistence flag--SPOL_F_PERSIST--and
-set this flag when allocating a shared policy for a shmem segment.
-
-Now, we can push the freeing any shmem/hugetlbfs persistent shared
-policy when the segment is deleted down into the fs-independent inode
-cleanup path.
+A subsequent patch will "hook up" generic file .{set|get}_policy
+vm_ops to install a shared policy on a memory mapped file
+if the capability has been enabled for the caller's cpuset, or
+for the system in the case of no cpusets.
 
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
-
- fs/hugetlbfs/inode.c          |    1 
- fs/inode.c                    |    7 ++++
- include/linux/shared_policy.h |   11 ++++--
- mm/mempolicy.c                |   70 ++++++++++++++++++++++++++++++++----------
- mm/mmap.c                     |   11 ++++++
- mm/shmem.c                    |    5 ---
- 6 files changed, 81 insertions(+), 24 deletions(-)
-
-Index: linux-2.6.36-mmotm-101103-1217/fs/hugetlbfs/inode.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/hugetlbfs/inode.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/hugetlbfs/inode.c
-@@ -663,7 +663,6 @@ static struct inode *hugetlbfs_alloc_ino
- static void hugetlbfs_destroy_inode(struct inode *inode)
- {
- 	hugetlbfs_inc_free_inodes(HUGETLBFS_SB(inode->i_sb));
--	mpol_free_shared_policy(inode->i_mapping);
- 	kmem_cache_free(hugetlbfs_inode_cachep, HUGETLBFS_I(inode));
- }
  
-Index: linux-2.6.36-mmotm-101103-1217/fs/inode.c
+ include/linux/cpuset.h        |    6 ++++++
+ include/linux/sched.h         |   19 ++++++++++++++++++-
+ include/linux/shared_policy.h |    2 ++
+ kernel/cpuset.c               |   42 +++++++++++++++++++++++++++++++++++++++++-
+ mm/mempolicy.c                |   20 +++++++++++++++++++-
+ 5 files changed, 86 insertions(+), 3 deletions(-)
+
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/sched.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/inode.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/inode.c
-@@ -25,6 +25,7 @@
- #include <linux/async.h>
- #include <linux/posix_acl.h>
- #include <linux/ima.h>
-+#include <linux/shared_policy.h>
- 
- /*
-  * This is needed for the following functions:
-@@ -305,6 +306,12 @@ void inode_init_once(struct inode *inode
- #ifdef CONFIG_FSNOTIFY
- 	INIT_HLIST_HEAD(&inode->i_fsnotify_marks);
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/sched.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/sched.h
+@@ -1455,7 +1455,8 @@ struct task_struct {
+ #ifdef CONFIG_NUMA
+ 	struct mempolicy *mempolicy;	/* Protected by alloc_lock */
+ 	short il_next;
+-	short shared_huge_policy_enabled;
++	short shared_huge_policy_enabled:1;
++	short shared_file_policy_enabled:1;
  #endif
-+	/*
-+	 * free any shared policy
-+	 */
-+	if ((inode->i_mode & S_IFMT) == S_IFREG)
-+		mpol_free_shared_policy(inode->i_mapping);
+ 	atomic_t fs_excl;	/* holding fs exclusive resources */
+ 	struct rcu_head rcu;
+@@ -1882,12 +1883,28 @@ static inline int shared_huge_policy_ena
+ 	return tsk->shared_huge_policy_enabled;
+ }
+ 
++static inline void set_shared_file_policy_enabled(struct task_struct *tsk,
++							int val)
++{
++	tsk->shared_file_policy_enabled = !!val;
++}
++static inline int shared_file_policy_enabled(struct task_struct *tsk)
++{
++	return tsk->shared_file_policy_enabled;
++}
 +
- }
- EXPORT_SYMBOL(inode_init_once);
- 
-Index: linux-2.6.36-mmotm-101103-1217/mm/shmem.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/shmem.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/shmem.c
-@@ -1516,6 +1516,7 @@ int shmem_set_policy(struct vm_area_stru
- 		if (IS_ERR(sp))
- 			return PTR_ERR(sp);
- 	}
-+	sp->sp_flags |= SPOL_F_PERSIST;
- 	return mpol_set_shared_policy(sp, vma_mpol_pgoff(vma, start),
- 					(end - start) >> PAGE_SHIFT, new);
- }
-@@ -2417,10 +2418,6 @@ static struct inode *shmem_alloc_inode(s
- 
- static void shmem_destroy_inode(struct inode *inode)
+ #else
+ static void set_shared_huge_policy_enabled(struct task_struct *tsk, int val) { }
+ static int shared_huge_policy_enabled(struct task_struct *tsk)
  {
--	if ((inode->i_mode & S_IFMT) == S_IFREG) {
--		/* only struct inode is valid if it's an inline symlink */
--		mpol_free_shared_policy(inode->i_mapping);
--	}
- 	kmem_cache_free(shmem_inode_cachep, SHMEM_I(inode));
+ 	return 0;
+ }
++
++static void set_shared_file_policy_enabled(struct task_struct *tsk, int val) { }
++static int shared_file_policy_enabled(struct task_struct *tsk)
++{
++	return 0;
++}
+ #endif
+ 
+ #ifdef CONFIG_HOTPLUG_CPU
+Index: linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/kernel/cpuset.c
++++ linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
+@@ -133,6 +133,7 @@ typedef enum {
+ 	CS_SPREAD_PAGE,
+ 	CS_SPREAD_SLAB,
+ 	CS_SHARED_HUGE_POLICY,
++ 	CS_SHARED_FILE_POLICY,
+ } cpuset_flagbits_t;
+ 
+ /* convenient tests for these bits */
+@@ -176,6 +177,11 @@ static inline int is_shared_huge_policy(
+ 	return test_bit(CS_SHARED_HUGE_POLICY, &cs->flags);
  }
  
-Index: linux-2.6.36-mmotm-101103-1217/mm/mmap.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/mmap.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/mmap.c
-@@ -198,6 +198,17 @@ static void __remove_shared_vm_struct(st
- 	if (vma->vm_flags & VM_SHARED)
- 		mapping->i_mmap_writable--;
- 
-+	if (!mapping->i_mmap_writable) {
-+		/*
-+		 * shared mmap()ed file policy persistence model:
-+		 * remove policy when removing last shared mapping,
-+		 * unless marked as persistent--e.g., shmem
-+		 */
-+		struct shared_policy *sp = mapping_shared_policy(mapping);
-+		if (sp && !(sp->sp_flags & SPOL_F_PERSIST))
-+			mpol_free_shared_policy(mapping);
-+	}
++static inline int is_shared_file_policy(const struct cpuset *cs)
++{
++	return test_bit(CS_SHARED_FILE_POLICY, &cs->flags);
++}
 +
- 	flush_dcache_mmap_lock(mapping);
- 	if (unlikely(vma->vm_flags & VM_NONLINEAR))
- 		list_del_init(&vma->shared.vm_set.list);
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/shared_policy.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-@@ -4,6 +4,7 @@
- #include <linux/fs.h>
- #include <linux/spinlock.h>
- #include <linux/rbtree.h>
-+#include <linux/rcupdate.h>
+ static struct cpuset top_cpuset = {
+ 	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE)),
+ };
+@@ -331,6 +337,10 @@ static void cpuset_update_task_cpuset_fl
+ 		set_shared_huge_policy_enabled(tsk, 1);
+ 	else
+ 		set_shared_huge_policy_enabled(tsk, 0);
++	if (is_shared_file_policy(cs))
++		set_shared_file_policy_enabled(tsk, 1);
++	else
++		set_shared_file_policy_enabled(tsk, 0);
+ }
  
  /*
-  * Tree of shared policies for a shared memory regions and memory
-@@ -25,11 +26,15 @@ struct sp_node {
+@@ -1270,7 +1280,8 @@ static int update_flag(cpuset_flagbits_t
+ 
+ 	cpuset_flags_changed = ((is_spread_slab(cs) != is_spread_slab(trialcs))
+ 			|| (is_spread_page(cs) != is_spread_page(trialcs))
+-			|| (is_shared_huge_policy(cs) != is_shared_huge_policy(trialcs)));
++			|| (is_shared_huge_policy(cs) != is_shared_huge_policy(trialcs))
++			|| (is_shared_file_policy(cs) != is_shared_file_policy(trialcs)));
+ 
+ 	mutex_lock(&callback_mutex);
+ 	cs->flags = trialcs->flags;
+@@ -1507,6 +1518,7 @@ typedef enum {
+ 	FILE_SPREAD_PAGE,
+ 	FILE_SPREAD_SLAB,
+ 	FILE_SHARED_HUGE_POLICY,
++	FILE_SHARED_FILE_POLICY,
+ } cpuset_filetype_t;
+ 
+ static int cpuset_write_u64(struct cgroup *cgrp, struct cftype *cft, u64 val)
+@@ -1549,6 +1561,9 @@ static int cpuset_write_u64(struct cgrou
+ 	case FILE_SHARED_HUGE_POLICY:
+ 		retval = update_flag(CS_SHARED_HUGE_POLICY, cs, val);
+ 		break;
++	case FILE_SHARED_FILE_POLICY:
++		retval = update_flag(CS_SHARED_FILE_POLICY, cs, val);
++		break;
+ 	default:
+ 		retval = -EINVAL;
+ 		break;
+@@ -1715,6 +1730,8 @@ static u64 cpuset_read_u64(struct cgroup
+ 		return is_spread_slab(cs);
+ 	case FILE_SHARED_HUGE_POLICY:
+ 		return is_shared_huge_policy(cs);
++	case FILE_SHARED_FILE_POLICY:
++		return is_shared_file_policy(cs);
+ 	default:
+ 		BUG();
+ 	}
+@@ -1839,6 +1856,13 @@ static struct cftype cft_shared_huge_pol
+ 	.private = FILE_SHARED_HUGE_POLICY,
  };
  
- struct shared_policy {
--	struct rb_root root;
--	spinlock_t     lock;		/* protects rb tree */
--	int            nr_sp_nodes;	/* for numa_maps */
-+	struct rb_root  root;
-+	spinlock_t      lock;		/* protects rb tree, nr_sp_nodes */
-+	int             nr_sp_nodes;	/* for numa_maps */
-+	int             sp_flags;	/* persistence, ... */
-+	struct rcu_head sp_rcu;		/* deferred reclaim */
- };
- 
-+#define SPOL_F_PERSIST	0x01		/* for shmem use */
++static struct cftype cft_shared_file_policy = {
++	.name = "shared_file_policy",
++	.read_u64 = cpuset_read_u64,
++	.write_u64 = cpuset_write_u64,
++	.private = FILE_SHARED_FILE_POLICY,
++};
 +
- extern int shared_file_policy_default;
+ static int cpuset_populate(struct cgroup_subsys *ss, struct cgroup *cont)
+ {
+ 	int err;
+@@ -1852,6 +1876,9 @@ static int cpuset_populate(struct cgroup
+ 	err = add_shared_xxx_policy_file(cont, ss, &cft_shared_huge_policy);
+ 	if (err < 0)
+ 		return err;
++	err = add_shared_xxx_policy_file(cont, ss, &cft_shared_file_policy);
++	if (err < 0)
++		return err;
+ 	/* memory_pressure_enabled is in root cpuset only */
+ 	if (!cont->parent)
+ 		err = cgroup_add_file(cont, ss,
+@@ -1928,6 +1955,8 @@ static struct cgroup_subsys_state *cpuse
+ 		set_bit(CS_SPREAD_SLAB, &cs->flags);
+ 	if (is_shared_huge_policy(parent))
+ 		set_bit(CS_SHARED_HUGE_POLICY, &cs->flags);
++	if (is_shared_file_policy(parent))
++		set_bit(CS_SHARED_FILE_POLICY, &cs->flags);
+ 	set_bit(CS_SCHED_LOAD_BALANCE, &cs->flags);
+ 	cpumask_clear(cs->cpus_allowed);
+ 	nodes_clear(cs->mems_allowed);
+@@ -2012,6 +2041,17 @@ void __init cpuset_init_shared_huge_poli
+ }
  
- extern struct shared_policy *mpol_shared_policy_new(
+ /**
++ * cpuset_init_shared_file_policy - set default value for shared_file_policy
++ * enablement.
++ */
++
++void __init cpuset_init_shared_file_policy(int dflt)
++{
++	if (dflt)
++		set_bit(CS_SHARED_FILE_POLICY, &top_cpuset.flags);
++}
++
++/**
+  * cpuset_do_move_task - move a given task to another cpuset
+  * @tsk: pointer to task_struct the task to move
+  * @scan: struct cgroup_scanner contained in its struct cpuset_hotplug_scanner
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/cpuset.h
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/cpuset.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/cpuset.h
+@@ -149,6 +149,7 @@ static inline int add_shared_xxx_policy_
+ #endif
+ 
+ extern void __init cpuset_init_shared_huge_policy(int dflt);
++extern void __init cpuset_init_shared_file_policy(int dflt);
+ 
+ #else /* !CONFIG_CPUSETS */
+ 
+@@ -268,6 +269,11 @@ static inline void cpuset_init_shared_hu
+ {
+ 	current->shared_file_policy_enabled = dflt;
+ }
++
++static inline void cpuset_init_shared_file_policy(int dflt)
++{
++	current->shared_file_policy_enabled = dflt;
++}
+ 
+ #endif /* !CONFIG_CPUSETS */
+ 
 Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
 +++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-@@ -1572,13 +1572,17 @@ asmlinkage long compat_sys_mbind(compat_
-  */
- struct mempolicy *get_file_policy(struct address_space *mapping, pgoff_t pgoff)
- {
--	struct shared_policy *sp = mapping->spolicy;
-+	struct shared_policy *sp;
- 	struct mempolicy *pol = NULL;
+@@ -2131,6 +2131,23 @@ static int __init setup_shared_huge_poli
+ __setup("shared_huge_policy_default=", setup_shared_huge_policy_default);
  
-+	rcu_read_lock();
-+	sp = rcu_dereference(mapping->spolicy);
- 	if (unlikely(sp))
- 		pol = mpol_shared_policy_lookup(sp, pgoff);
- 	else if (likely(current))
- 		pol = current->mempolicy;
-+	rcu_read_unlock();
+ /*
++ * default state of per cpuset shared_file_policy_enablement
++ */
++int shared_file_policy_default;
 +
- 	if (likely(!pol))
- 		pol = &default_policy;
- 	return pol;
-@@ -2291,6 +2295,10 @@ restart:
-  * On entry, the current task has a reference on a non-NULL @mpol.
-  * This must be released on exit.
-  * This is called at get_inode() calls and we can use GFP_KERNEL.
-+ *
-+ * Locking:  mapping->spolicy stabilized by current->mm->mmap_sem.
-+ * Can't remove last shared mapping while we hold the sem; can't
-+ * remove inode/shared policy while inode is mmap()ed shared.
-  */
- struct shared_policy *mpol_shared_policy_new(struct address_space *mapping,
- 						struct mempolicy *mpol)
-@@ -2349,9 +2357,10 @@ put_free:
++static int __init setup_shared_file_policy_default(char *str)
++{
++	int ret, val;
++	ret = get_option(&str, &val);
++	if (!ret)
++		return 0;
++	shared_file_policy_default = !!val;
++	return 1;
++}
++__setup("shared_file_policy_default=", setup_shared_file_policy_default);
++
++
++/*
+  * Remember policies even when nobody has shared memory mapped.
+  * The policies are kept in Red-Black tree linked from the inode.
+  * They are protected by the sp->lock spinlock, which should be held
+@@ -2510,10 +2527,11 @@ void __init numa_policy_init(void)
+ 		printk("numa_policy_init: interleaving failed\n");
+ 
+ 	/*
+-	 * initialize per cpuset shared huge policy enablement
++	 * initialize per cpuset shared [huge] file policy enablement
+ 	 * from default.
  	 */
- 	spin_lock(&mapping->i_mmap_lock);
- 	spx = mapping->spolicy;
--	if (!spx && !err)
--		mapping->spolicy = spx = sp;
--	else
-+	if (!spx && !err) {
-+		spx = sp;
-+		rcu_assign_pointer(mapping->spolicy, sp);
-+	} else
- 		err = !0;
- 	spin_unlock(&mapping->i_mmap_lock);
- 	if (err)
-@@ -2367,6 +2376,9 @@ put_free:
-  * @sz:  size of range [bytes] to which mempolicy applies
-  * @mpol:  the mempolicy to install
-  *
-+ * Locking:  mapping->spolicy stabilized by current->mm->mmap_sem.
-+ * Can't remove last shared mapping while we hold the sem; can't
-+ * remove inode/shared policy while inode is mmap()ed shared.
-  */
- int mpol_set_shared_policy(struct shared_policy *sp,
- 				pgoff_t pgoff, unsigned long sz,
-@@ -2394,37 +2406,63 @@ int mpol_set_shared_policy(struct shared
- 
- /**
-  * mpol_free_shared_policy() - Free a backing policy store on inode delete.
-- * @mapping - address_space struct containing pointer to shared policy to be freed.
-+ * @mapping - address_space struct containing pointer to shared policy to be
-+ * freed.
-  *
-  * Frees the shared policy red-black tree, if any, before freeing the
-  * shared policy struct itself, if any.
-+
-+ * Locking:  only free shared policy on inode deletion [shmem] or
-+ * removal of last shared mmap()ing.  Can only delete inode when no
-+ * more references.  Removal of last shared mmap()ing protected by
-+ * mmap_sem [and mapping->i_mmap_lock].  Still a potential race with
-+ * shared policy lookups from page cache on behalf of file descriptor
-+ * access to pages.  Use deferred RCU to protect readers [in get_file_policy()]
-+ * from shared policy free on removal of last shared mmap()ing.
-  */
--void mpol_free_shared_policy(struct address_space *mapping)
-+static void __mpol_free_shared_policy(struct rcu_head *rhp)
- {
--	struct shared_policy *sp = mapping->spolicy;
--	struct sp_node *n;
-+	struct shared_policy *sp = container_of(rhp, struct shared_policy,
-+						sp_rcu);
- 	struct rb_node *next;
- 
--	if (!sp)
--  		return;
--
--	mapping->spolicy = NULL;
--
-+	/*
-+	 * Now, we can safely tear down the shared policy tree, if any
-+	 */
- 	if (sp->root.rb_node) {
--		spin_lock(&sp->lock);
- 		next = rb_first(&sp->root);
- 		while (next) {
--			n = rb_entry(next, struct sp_node, nd);
-+			struct sp_node *n = rb_entry(next, struct sp_node, nd);
- 			next = rb_next(&n->nd);
- 			rb_erase(&n->nd, &sp->root);
- 			mpol_put(n->policy);
- 			kmem_cache_free(sn_cache, n);
- 		}
--		spin_unlock(&sp->lock);
- 	}
- 	kmem_cache_free(sp_cache, sp);
+ 	cpuset_init_shared_huge_policy(shared_huge_policy_default);
++	cpuset_init_shared_file_policy(shared_file_policy_default);
  }
  
-+void mpol_free_shared_policy(struct address_space *mapping)
-+{
-+	struct shared_policy *sp = mapping->spolicy;
-+
-+	if (!sp)
-+		return;
-+
-+	rcu_assign_pointer(mapping->spolicy, NULL);
-+
-+	/*
-+	 * Presence of 'PERSIST flag means we're freeing the
-+	 * shared policy in the inode destruction path.  No
-+	 * need for RCU synchronization.
-+	 */
-+	if (sp->sp_flags & SPOL_F_PERSIST)
-+		__mpol_free_shared_policy(&sp->sp_rcu);
-+	else
-+		call_rcu(&sp->sp_rcu, __mpol_free_shared_policy);
-+
-+}
-+
- /* assumes fs == KERNEL_DS */
- void __init numa_policy_init(void)
- {
+ /* Reset policy of current process to default */
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/shared_policy.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
+@@ -36,6 +36,7 @@ struct shared_policy {
+ #define SPOL_F_PERSIST	0x01		/* for shmem use */
+ 
+ extern int shared_file_policy_default;
++extern int shared_file_policy_default;
+ 
+ extern struct shared_policy *mpol_shared_policy_new(
+ 					struct address_space *mapping,
+@@ -51,6 +52,7 @@ extern struct mempolicy *mpol_shared_pol
+ struct shared_policy {};
+ 
+ #define shared_file_policy_default 0
++#define shared_file_policy_default 0
+ 
+ static inline int mpol_set_shared_policy(struct shared_policy *info,
+ 					pgoff_t pgoff, unsigned long sz,
