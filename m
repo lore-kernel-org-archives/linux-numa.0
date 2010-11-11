@@ -1,10 +1,8 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 2/5] numa - migration cache - add mm checks for migration cache
-Date: Thu, 11 Nov 2010 15:22:31 -0500
-Message-ID: <20101111202231.12723.98276.sendpatchset@zaphod.localdomain>
-References: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 1/5] numa - migration cache - core implementation
+Date: Thu, 11 Nov 2010 15:22:22 -0500
+Message-ID: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 MIME-Version: 1.0
@@ -13,428 +11,501 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Marcelo Tosatti <mtosatti@redhat.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Migration Cache  2/5 - Add checks for swap vs migration cache
+Migration Cache  1/4 - Core Implementation
 
-This patch add the necessary checks for whether a page that
-appears to be in the swap cache is really in the migration
-cache.  Most of these checks are hidden behind the normal
-swap interfaces, and are, thus, limited to the swap sources.
-However, a couple of them spill over into mm/memory.c and
-vmscan.c.
+At the Linux Plumber's conference, Andi Kleen encouraged me again
+to resubmit my automatic page migration patches because he thinks
+they will be useful for virtualization.  Later, in the Virtualization
+mini-conf, the subject came up during a presentation about adding
+NUMA awareness to qemu/kvm.  After the presentation, I discussed
+these series with Andrea Arcangeli and he also encouraged me to
+post them.  My position within HP has changed such that I'm not
+sure how much time I'll have to spend on this area nor whether I'll
+have access to the larger NUMA platforms on which to test the
+patches thoroughly.  However, here is the last of 4 series that
+comprise my shared policy enhancements and lazy/auto-migration
+enhancement.
 
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+I have rebased the patches against a recent mmotm tree.  This
+rebase built cleanly, booted and passed a few ad hoc tests on
+x86_64.  I've made a pass over the patch descriptions to update
+them.  If there is sufficient interest in merging this, I'll
+do what I can to assist in the completion and testing of the
+series.
 
- include/linux/mm.h   |   19 ++++++++++++++++---
- include/linux/swap.h |   46 ++++++++++++++++++++++++++++++++++++++++++++--
- mm/memory.c          |    6 +++---
- mm/shmem.c           |    2 +-
- mm/swap_state.c      |   50 +++++++++++++++++++++++++++++++++++++++++++++-----
- mm/swapfile.c        |   32 +++++++++++++++++++++++++++++++-
- mm/vmscan.c          |   18 +++++++++++++++---
- 7 files changed, 155 insertions(+), 18 deletions(-)
+Based atop the previously posted:
+
+1) Shared policy cleanup, fixes, mapped file policy
+2) Migrate-on-fault a.k.a. Lazy Page Migration facility
+3) Auto [as in "self"] migration facility
+
+I'll announce this series and the automatic/lazy migration series
+to follow on lkml, linux-mm, ...  However, I'll limit the actual
+posting to linux-numa to avoid spamming the other lists.
+
+ include/linux/swap.h    |   63 ++++++++--
+ include/linux/swapops.h |   23 +++
+ mm/Kconfig              |    9 +
+ mm/swap_state.c         |  285 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 368 insertions(+), 12 deletions(-)
 
 Index: linux-2.6.36-mmotm-101103-1217/mm/swap_state.c
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/mm/swap_state.c
 +++ linux-2.6.36-mmotm-101103-1217/mm/swap_state.c
-@@ -298,13 +298,22 @@ int add_to_migration_cache(struct page *
- 			page_cache_get(page);
- 			set_page_private(page, entry.val);
- 			SetPageSwapCache(page);
--			SetPageUptodate(page);		/* like add_to_swap() */
-+			SetPageUptodate(page);	/* like __add_to_swap() */
- 		}
- 		spin_unlock_irq(&migration_space.tree_lock);
- 		radix_tree_preload_end();
- 	}
- 	return error;
- }
-+#else
+@@ -23,6 +23,291 @@
+ 
+ #include <asm/pgtable.h>
+ 
++#include <linux/idr.h>
++
++#ifdef CONFIG_MIGRATION_CACHE
++/*
++ * Migration Cache:  a pseudo-swap device and separate address space
++ * for anon pages that have been unmapped for "lazy" migration.
++ */
 +
 +/*
-+ * should never be called.
++ * struct counter:  pointer to these are maintained in the
++ * migration_idr space below.
++ * The counter maintains the number of ptes referencing the
++ * migration cache entry ["offset"] specified by the id.
 + */
-+static int add_to_migration_cache(struct page *page, int gfp_mask)
++struct counter {
++	atomic_t i;	/* references to this migration cache entry */
++};
++
++/*
++ * Migration Cache id space.  Protected by radix_tree lock.
++ * The ids from this space represent the migration cache tags
++ * for radix tree lookups.  Analogous to swap cache offsets.
++ */
++struct idr migration_idr;
++
++static struct address_space_operations migration_aops = {
++        .writepage      = NULL,
++        .set_page_dirty = __set_page_dirty_nobuffers,
++	.migratepage	= migrate_page,
++};
++
++static struct backing_dev_info migration_backing_dev_info = {
++	.capabilities   = BDI_CAP_NO_ACCT_DIRTY|BDI_CAP_NO_WRITEBACK,
++};
++
++struct address_space migration_space = {
++        .page_tree      = RADIX_TREE_INIT(GFP_ATOMIC),
++	.tree_lock	= __SPIN_LOCK_UNLOCKED(migration_space.tree_lock),
++        .a_ops          = &migration_aops,
++        .flags          = GFP_HIGHUSER,
++        .i_mmap_nonlinear = LIST_HEAD_INIT(migration_space.i_mmap_nonlinear),
++        .backing_dev_info = &migration_backing_dev_info,
++};
++
++int __init init_migration_cache(void)
 +{
++	idr_init(&migration_idr);
 +	return 0;
 +}
- #endif /* CONFIG_MIGRATION_CACHE */
- 
- 
-@@ -425,13 +434,15 @@ void __delete_from_swap_cache(struct pag
- }
- 
- /**
-- * add_to_swap - allocate swap space for a page
-+ * __add_to_swap - allocate swap space for a page
-  * @page: page we want to move to swap
-+ * @migration: add to migration cache instead
-  *
-- * Allocate swap space for the page and add the page to the
-- * swap cache.  Caller needs to hold the page lock. 
-+ * Allocate a swap space page or migration cache index for page
-+ * and add the page to the appropriate cache.
-+ * Caller needs to hold the page lock.
-  */
--int add_to_swap(struct page *page)
-+int __add_to_swap(struct page * page, int migration)
- {
- 	swp_entry_t entry;
- 	int err;
-@@ -439,6 +450,10 @@ int add_to_swap(struct page *page)
- 	VM_BUG_ON(!PageLocked(page));
- 	VM_BUG_ON(!PageUptodate(page));
- 
-+	if (MIGRATION_CACHE && migration)
-+		return (!add_to_migration_cache(page,
-+			__GFP_HIGH|__GFP_NOMEMALLOC|__GFP_NOWARN));
 +
- 	entry = get_swap_page();
- 	if (!entry.val)
- 		return 0;
-@@ -481,6 +496,9 @@ void delete_from_swap_cache(struct page
- 	swp_entry_t entry;
- 
- 	entry.val = page_private(page);
-+//TODO:  this needed?
-+	if (is_migration_cache(entry))
-+		return;
- 
- 	spin_lock_irq(&swapper_space.tree_lock);
- 	__delete_from_swap_cache(page);
-@@ -547,6 +565,9 @@ struct page * lookup_swap_cache(swp_entr
- {
- 	struct page *page;
- 
-+	if (is_migration_cache(entry))
-+		return lookup_migration_cache(entry);
++__initcall(init_migration_cache);
 +
- 	page = find_get_page(&swapper_space, entry.val);
- 
- 	if (page)
-@@ -570,6 +591,16 @@ struct page *read_swap_cache_async(swp_e
- 	struct page *found_page, *new_page = NULL;
- 	int err;
- 
-+	if (is_migration_cache(entry)) {
-+		/*
-+		 * If we get here, we probably have a race between 2
-+		 * tasks sharing the mm_struct & page_table.  Just
-+		 * return NULL and let do_swap_page() deal with it.
-+		 */
-+		mpol_cond_put(pol);	/* drop incoming ref */
-+		return NULL;
-+	}
++/*
++ * is page in migration cache?
++ */
++int page_in_migration_cache(struct page *page)
++{
++        swp_entry_t entry;
 +
- 	do {
- 		/*
- 		 * First check the swap cache.  Since this is normally
-@@ -674,6 +705,15 @@ struct page *swapin_readahead(swp_entry_
- 	pol = mpol_cond_copy(&mpol, pol);
- 
- 	/*
-+	 * Return page from migration cache in case do_swap_page() or
-+	 * shmem_swapin() [can it?] hands us one of these.
-+	 */
-+	if (is_migration_cache(entry)) {
-+		mpol_cond_put(pol);
-+		return lookup_migration_cache(entry);
-+	}
-+
-+	/*
- 	 * Get starting offset for readaround, and number of pages to read.
- 	 * Adjust starting address by readbehind (for NUMA interleave case)?
- 	 * No, it's very unlikely that swap layout would follow vma layout,
-Index: linux-2.6.36-mmotm-101103-1217/mm/swapfile.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/swapfile.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/swapfile.c
-@@ -602,15 +602,21 @@ static unsigned char swap_entry_free(str
-  * Caller has made sure that the swapdevice corresponding to entry
-  * is still around or has not been recycled.
-  */
--void swap_free(swp_entry_t entry)
-+int swap_free(swp_entry_t entry)
- {
- 	struct swap_info_struct *p;
- 
-+	if (is_migration_cache(entry)) {
-+		migration_remove_reference_entry(entry);
-+		return 0;	/* don't "try_to_free" mig cache entries */
-+	}
-+
- 	p = swap_info_get(entry);
- 	if (p) {
- 		swap_entry_free(p, entry, 1);
- 		spin_unlock(&swap_lock);
- 	}
-+	return 1;	/* OK to try to free */
- }
- 
- /*
-@@ -621,6 +627,11 @@ void swapcache_free(swp_entry_t entry, s
- 	struct swap_info_struct *p;
- 	unsigned char count;
- 
-+	if (is_migration_cache(entry)) {
-+		migration_remove_reference_entry(entry);
-+		return;
-+	}
-+
- 	p = swap_info_get(entry);
- 	if (p) {
- 		count = swap_entry_free(p, entry, SWAP_HAS_CACHE);
-@@ -642,6 +653,10 @@ static inline int page_swapcount(struct
- 	swp_entry_t entry;
- 
- 	entry.val = page_private(page);
-+
-+	if (is_migration_cache(entry))
-+		return migration_ref_count(entry);
-+
- 	p = swap_info_get(entry);
- 	if (p) {
- 		count = swap_count(p->swap_map[swp_offset(entry)]);
-@@ -684,6 +699,8 @@ int try_to_free_swap(struct page *page)
- 
- 	if (!PageSwapCache(page))
- 		return 0;
-+	if (page_in_migration_cache(page))
++	if (!PageSwapCache(page))
 +		return 0;
- 	if (PageWriteback(page))
- 		return 0;
- 	if (page_swapcount(page))
-@@ -721,6 +738,11 @@ int free_swap_and_cache(swp_entry_t entr
- 	struct swap_info_struct *p;
- 	struct page *page = NULL;
- 
-+	if (is_migration_cache(entry)) {
-+		migration_remove_reference_entry(entry);
-+		return 1;
++
++	entry.val = page_private(page);
++	if (swp_type(entry) != SWP_MIGRATION_CACHE)
++		return 0;
++
++	return 1;
++}
++
++struct page *lookup_migration_cache(swp_entry_t entry)
++{
++	/*
++	 * Don't worry about "bogus" migration cache entries here.
++	 * Just return NULL.  swapin_readahead() will ignore migration
++	 * cache entries and read_swap_cache_async() will return NULL
++	 * when it sees one.  If do_swap_page() finds that the pte
++	 * has changed, we probably have a race between 2 tasks sharing
++	 * the mm_struct & page table and the 2nd task will just bail out.
++	 * If not [pte's same], task will receive OOM.
++	 */
++	return find_get_page(&migration_space, entry.val);
++}
++
++/*
++ * migration_duplicate(swp_entry_t entry)
++ * @entry -- a migrate cache entry
++ *
++ * Increment reference count on migration swap @entry
++ * when pte reference added:  try_to_unmap() or copy pte()
++ * [on address space duplication].   Like swap_duplicate().
++ *
++ * return 0 on success; -ENOENT if entry not found in cache
++ */
++int migration_duplicate(swp_entry_t entry)
++{
++	struct counter *cnt;
++	int err = 0;
++
++	spin_lock_irq(&migration_space.tree_lock);
++	cnt = idr_find(&migration_idr, (int)swp_offset(entry));
++	if (cnt)
++		atomic_inc(&cnt->i);
++	else
++		err = -ENOENT;
++	spin_unlock_irq(&migration_space.tree_lock);
++	return err;
++}
++
++/*
++ * migration_add_reference_page(page)
++ * like {swap|migration}_duplicate(), but takes page.
++ * No-op for non-migration cache entries.
++ * Used to add a extra ref to migration cache entries over unmap for lazy
++ * migration so that do_swap_page(), for example, can't rip the entry
++ * out from under us should the reference count go zero.  Required because
++ * migration cache does not hold an extra ref on the entry so that we
++ * recycle the entry as soon as the last pte ref is removed.
++ */
++int migration_add_reference_page(struct page *page)
++{
++	swp_entry_t entry;
++	int ret = 0;
++	entry.val = page_private(page);
++
++	if (PageSwapCache(page) && is_migration_cache(entry))
++		ret = migration_duplicate(entry);
++	return ret;
++}
++
++/*
++ * Number of ptes referencing a migration cache entry/page.
++ * Unlike swap cache, migration cache does not include
++ * a count for the cache itself.  The existence of the
++ * counter serves as the cache ref.
++ *
++ */
++int migration_ref_count(swp_entry_t entry)
++{
++	struct counter *cnt;
++	int ref = -1;
++
++	spin_lock_irq(&migration_space.tree_lock);
++	cnt = idr_find(&migration_idr, (int)swp_offset(entry));
++	if (cnt)
++		ref = atomic_read(&cnt->i);
++	spin_unlock_irq(&migration_space.tree_lock);
++	if (ref < 0) {
++		WARN_ONCE(true,
++			KERN_ERR "%s: entry 0x%lx ref count < 0:  %d\n",
++			__func__, entry.val, ref);
++		/*
++		 * FIXME:  this shouldn't happen, but until I can
++		 * find/fix the race, return > 1 to prevent the
++		 * apparently bogus entry from being reused/freed.
++		 * Will likely result in leaked pages/migcache-entries.
++		 */
++		ref = 2;
++	}
++	return ref;
++}
++
++/*
++ * Unconditionally remove page from migration cache at 'id'
++ * Migration cache radix_tree must be write locked.
++ */
++static void __remove_from_migration_cache(struct page *page, unsigned long id)
++{
++	if (page) {
++		ClearPageSwapCache(page);
++		set_page_private(page, 0);
 +	}
 +
- 	if (non_swap_entry(entry))
- 		return 1;
- 
-@@ -1898,11 +1920,16 @@ SYSCALL_DEFINE2(swapon, const char __use
- 			break;
- 	}
- 	error = -EPERM;
++	radix_tree_delete(&migration_space.page_tree, id);
++	idr_remove(&migration_idr, (int)id);
++}
 +
-+	/*
-+	 * MIGRATION entries stolen from top of swapfiles space
-+	 */
- 	if (type >= MAX_SWAPFILES) {
- 		spin_unlock(&swap_lock);
- 		kfree(p);
- 		goto out;
- 	}
++/*
++ * decrement reference on migration cache entry by @dec;
++ * free if goes to zero.
++ * If @page !NULL, release cache ref.
++ *
++ * we could just read lock the tree to protect the id and counter
++ * and modify/query counter atomically.  However, we'd need to
++ * upgrade to write lock to remove the entry from the cache, and
++ * most reference removal will result in removal from cache, so
++ * just use a write lock.
++ */
++void __migration_remove_reference(struct page *page, swp_entry_t entry)
++{
++	struct counter *cnt;
++	int offset = (int)swp_offset(entry);
 +
- 	if (type >= nr_swapfiles) {
- 		p->type = type;
- 		swap_info[type] = p;
-@@ -2289,6 +2316,9 @@ int swap_duplicate(swp_entry_t entry)
- {
- 	int err = 0;
- 
-+	if (is_migration_cache(entry))
-+		return migration_duplicate(entry);
++	spin_lock_irq(&migration_space.tree_lock);
++	cnt = idr_find(&migration_idr, offset);
++	if (!cnt) {
++		spin_unlock_irq(&migration_space.tree_lock);
++		WARN_ONCE(1, "No migration cache 'id' for entry %d\n", offset);
++		return;
++	}
 +
- 	while (!err && __swap_duplicate(entry, 1) == -ENOMEM)
- 		err = add_swap_count_continuation(entry, GFP_ATOMIC);
- 	return err;
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/mm.h
++	VM_BUG_ON(!atomic_read(&cnt->i));
++
++	if (atomic_sub_and_test(1, &cnt->i)) {
++		__remove_from_migration_cache(page, entry.val);
++		spin_unlock_irq(&migration_space.tree_lock);
++		kfree(cnt);
++		if (page)
++			page_cache_release(page); /* cache's ref */
++	} else
++		spin_unlock_irq(&migration_space.tree_lock);
++}
++
++/*
++ * Remove reference on migration cache entry, given a page
++ * in the migration cache.  NO_OP for other swap cache entries.
++ * Removes extra ref held over unmap for lazy migration.
++ */
++void migration_remove_reference_page(struct page *page)
++{
++	swp_entry_t entry;
++	entry.val = page_private(page);
++
++	if (PageSwapCache(page) && is_migration_cache(entry))
++		__migration_remove_reference(page, entry);
++}
++
++/*
++ * Remove entry's reference on page in migration cache
++ */
++void migration_remove_reference_entry(swp_entry_t entry)
++{
++	struct page *page;
++
++	page = find_get_page(&migration_space, entry.val);
++	if (!page)
++		BUG();
++
++	__migration_remove_reference(page, entry);
++	page_cache_release(page);	/* find_get ref */
++}
++
++int add_to_migration_cache(struct page *page, int gfp_mask)
++{
++	int error, offset;
++	struct counter *counter;
++	swp_entry_t entry;
++
++	VM_BUG_ON(!PageLocked(page));
++	VM_BUG_ON(PageSwapCache(page));
++	VM_BUG_ON(PagePrivate(page));
++
++        if (idr_pre_get(&migration_idr, GFP_ATOMIC) == 0)
++                return -ENOMEM;
++
++	counter = kmalloc(sizeof(struct counter), GFP_KERNEL);
++	if (!counter)
++		return -ENOMEM;
++	atomic_set(&counter->i, 1);		/* initial/temp cache ref */
++
++	error = radix_tree_preload(gfp_mask);
++	if (!error) {
++		spin_lock_irq(&migration_space.tree_lock);
++	        error = idr_get_new_above(&migration_idr, counter, 1, &offset);
++		if (error < 0) {
++			spin_unlock_irq(&migration_space.tree_lock);
++			radix_tree_preload_end();
++			BUG();
++		}
++		entry = swp_entry(SWP_MIGRATION_CACHE, offset);
++		error = radix_tree_insert(&migration_space.page_tree, entry.val,
++							page);
++		if (!error) {
++			page_cache_get(page);
++			set_page_private(page, entry.val);
++			SetPageSwapCache(page);
++			SetPageUptodate(page);		/* like add_to_swap() */
++		}
++		spin_unlock_irq(&migration_space.tree_lock);
++		radix_tree_preload_end();
++	}
++	return error;
++}
++#endif /* CONFIG_MIGRATION_CACHE */
++
++
+ /*
+  * swapper_space is a fiction, retained to simplify the path through
+  * vmscan's shrink_page_list, to make sync_page look nicer, and to allow
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/swapops.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/mm.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/mm.h
-@@ -630,6 +630,14 @@ void page_address_init(void);
- #define page_address_init()  do { } while(0)
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/swapops.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/swapops.h
+@@ -113,6 +113,23 @@ static inline void make_migration_entry_
+ 
+ extern void migration_entry_wait(struct mm_struct *mm, pmd_t *pmd,
+ 					unsigned long address);
++#ifdef CONFIG_MIGRATION_CACHE
++static inline int is_migration_cache(swp_entry_t entry)
++{
++	return unlikely(swp_type(entry) == SWP_MIGRATION_CACHE);
++}
++
++static inline int is_migcache_pte(pte_t pte)
++{
++	unsigned long swp_type;
++	swp_entry_t arch_entry;
++
++	arch_entry = __pte_to_swp_entry(pte);
++	swp_type = __swp_type(arch_entry);
++
++	return swp_type == SWP_MIGRATION_CACHE;
++}
++#endif /* CONFIG_MIGRATION_CACHE */
+ #else
+ 
+ #define make_migration_entry(page, write) swp_entry(0, 0)
+@@ -131,6 +148,12 @@ static inline int is_write_migration_ent
+ 
  #endif
  
-+#ifdef CONFIG_MIGRATION_CACHE
-+//TODO:  can I make this 'static inline' here?  header dependencies?
-+extern int page_in_migration_cache(struct page *);
-+extern struct address_space migration_space;
-+#else
-+#define page_in_migration_cache(p) (0)
-+#endif
++#ifndef CONFIG_MIGRATION_CACHE
 +
++#define is_migration_cache(type) (0)
++#define is_migcache_pte(pte)  (0)
++
++#endif /* !CONFIG_MIGRATION_CACHE */
+ #ifdef CONFIG_MEMORY_FAILURE
  /*
-  * On an anonymous page mapped into a user virtual memory area,
-  * page->mapping points to its anon_vma, not to a struct address_space;
-@@ -656,9 +664,14 @@ static inline struct address_space *page
- 	struct address_space *mapping = page->mapping;
- 
- 	VM_BUG_ON(PageSlab(page));
--	if (unlikely(PageSwapCache(page)))
--		mapping = &swapper_space;
--	else if (unlikely((unsigned long)mapping & PAGE_MAPPING_ANON))
-+	if (unlikely(PageSwapCache(page))) {
-+#ifdef CONFIG_MIGRATION_CACHE
-+		if (page_in_migration_cache(page))
-+			mapping = &migration_space;
-+		else
-+#endif
-+			mapping = &swapper_space;
-+	} else if (unlikely((unsigned long)mapping & PAGE_MAPPING_ANON))
- 		mapping = NULL;
- 	return mapping;
- }
-Index: linux-2.6.36-mmotm-101103-1217/mm/vmscan.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/vmscan.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/vmscan.c
-@@ -756,11 +756,23 @@ static unsigned long shrink_page_list(st
- 		 * Anonymous process memory has backing store?
- 		 * Try to allocate it some swap space here.
- 		 */
--		if (PageAnon(page) && !PageSwapCache(page)) {
-+		if (PageAnon(page) && (!PageSwapCache(page) ||
-+		    page_in_migration_cache(page))) {
- 			if (!(sc->gfp_mask & __GFP_IO))
- 				goto keep_locked;
--			if (!add_to_swap(page))
--				goto activate_locked;
-+			if (!check_add_to_swap(page)) {
-+				if (PageSwapCache(page)) {
-+					/*
-+					 * move from mig cache failed
-+					 */
-+					goto keep_locked;
-+				} else {
-+					/*
-+					 * add to swap cache failed
-+					 */
-+					goto activate_locked;
-+				}
-+			}
- 			may_enter_fs = 1;
- 		}
- 
+  * Support for hardware poisoned pages
 Index: linux-2.6.36-mmotm-101103-1217/include/linux/swap.h
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/include/linux/swap.h
 +++ linux-2.6.36-mmotm-101103-1217/include/linux/swap.h
-@@ -319,7 +319,7 @@ extern void end_swap_bio_read(struct bio
- extern struct address_space swapper_space;
- #define total_swapcache_pages  swapper_space.nrpages
- extern void show_swap_cache_info(void);
--extern int add_to_swap(struct page *);
-+extern int __add_to_swap(struct page *, int);
- extern int add_to_swap_cache(struct page *, swp_entry_t, gfp_t);
- extern void __delete_from_swap_cache(struct page *);
- extern void delete_from_swap_cache(struct page *);
-@@ -342,7 +342,7 @@ extern int add_swap_count_continuation(s
- extern void swap_shmem_alloc(swp_entry_t);
- extern int swap_duplicate(swp_entry_t);
- extern int swapcache_prepare(swp_entry_t);
--extern void swap_free(swp_entry_t);
-+extern int swap_free(swp_entry_t);
- extern void swapcache_free(swp_entry_t, struct page *page);
- extern int free_swap_and_cache(swp_entry_t);
- extern int swap_type_of(dev_t, sector_t, struct block_device **);
-@@ -396,6 +396,7 @@ static inline void mem_cgroup_uncharge_s
- /*
-  * The Migration Cache:  a pseudo-swap cache for anon pages
+@@ -31,8 +31,8 @@ static inline int current_is_kswapd(void
+  * be swapped to.  The swap type and the offset into that swap type are
+  * encoded into pte's and into pgoff_t's in the swapcache.  Using five bits
+  * for the type means that the maximum number of swapcache pages is 27 bits
+- * on 32-bit-pgoff_t architectures.  And that assumes that the architecture packs
+- * the type/offset into the pte as 5/27 as well.
++ * on 32-bit-pgoff_t architectures.  And that assumes that the architecture
++ * packs the type/offset into the pte as 5/27 as well.
   */
-+#define MIGRATION_CACHE 1
- extern int page_in_migration_cache(struct page *);
- extern void migration_remove_reference_page(struct page *);
- extern void migration_remove_reference_entry(swp_entry_t);
-@@ -404,6 +405,46 @@ extern int  migration_add_reference_page
- extern int migration_ref_count(swp_entry_t);
- extern void __migration_remove_reference(struct page *, swp_entry_t);
- extern struct page *lookup_migration_cache(swp_entry_t);
-+
-+#ifdef PAGE_FLAGS_PRIVATE	/* only where this is defined */
-+/**
-+ * check_add_to_swap() -- add page to swap or migration cache if needed
-+ * @page:  page to check/add
-+ *
-+ * For vmscan:shrink_page_list():
-+ * if @page in migration cache, fail -- until "move to swap" available.
-+ * if @page already in swap cache -- OK to swap out.
-+ * else try to add @page to swap cache
+ #define MAX_SWAPFILES_SHIFT	5
+ 
+@@ -43,25 +43,35 @@ static inline int current_is_kswapd(void
+  */
+ 
+ /*
++ * Handling of hardware poisoned pages with memory corruption.
 + */
-+static inline int check_add_to_swap(struct page * page)
-+{
-+	if (PageSwapCache(page)) {
-+		if (page_in_migration_cache(page))
-+			return 0;	/* Fail -- TODO:  move to swap */
-+		else
-+			return 1;	/* already in swap cache */
-+	}
-+
-+	return __add_to_swap(page, 0);	/* normal swap cache */
-+}
++#ifdef CONFIG_MEMORY_FAILURE
++#define SWP_HWPOISON_NUM 1
++#define SWP_HWPOISON		MAX_SWAPFILES
++#else
++#define SWP_HWPOISON_NUM 0
 +#endif
 +
-+#else	/* [CONFIG_SWAP &&] !CONFIG_MIGRATION_CACHE */
-+
-+#ifdef PAGE_FLAGS_PRIVATE	/* only where this is defined */
 +/*
-+ * version of check_add_to_swap for !CONFIG_MIGRATION_CACHE
-+ * Try to add @page to swap cache if not already there.
+  * NUMA node memory migration support
+  */
+ #ifdef CONFIG_MIGRATION
+-#define SWP_MIGRATION_NUM 2
+ #define SWP_MIGRATION_READ	(MAX_SWAPFILES + SWP_HWPOISON_NUM)
+ #define SWP_MIGRATION_WRITE	(MAX_SWAPFILES + SWP_HWPOISON_NUM + 1)
+-#else
+-#define SWP_MIGRATION_NUM 0
+-#endif
+ 
++#ifndef CONFIG_MIGRATION_CACHE
+ /*
+- * Handling of hardware poisoned pages with memory corruption.
++ * Use last two entries for page migration swap entries
+  */
+-#ifdef CONFIG_MEMORY_FAILURE
+-#define SWP_HWPOISON_NUM 1
+-#define SWP_HWPOISON		MAX_SWAPFILES
++#define SWP_MIGRATION_NUM 2
+ #else
+-#define SWP_HWPOISON_NUM 0
+-#endif
++#define SWP_MIGRATION_CACHE	(MAX_SWAPFILES + SWP_HWPOISON_NUM + 2)
++#define SWP_MIGRATION_NUM 3
++#endif	/* CONFIG_MIGRATION_CACHE */
++
++#else	/* !CONFIG_MIGRATION */
++#define SWP_MIGRATION_NUM 0
++#endif	/* !CONFIG_MIGRATION */
+ 
+ #define MAX_SWAPFILES \
+ 	((1 << MAX_SWAPFILES_SHIFT) - SWP_MIGRATION_NUM - SWP_HWPOISON_NUM)
+@@ -382,6 +392,20 @@ static inline void mem_cgroup_uncharge_s
+ }
+ #endif
+ 
++#ifdef CONFIG_MIGRATION_CACHE
++/*
++ * The Migration Cache:  a pseudo-swap cache for anon pages
 + */
-+static inline int check_add_to_swap(struct page * page)
-+{
-+	if (PageSwapCache(page))
-+		return 1;
++extern int page_in_migration_cache(struct page *);
++extern void migration_remove_reference_page(struct page *);
++extern void migration_remove_reference_entry(swp_entry_t);
++extern int  migration_duplicate(swp_entry_t);
++extern int  migration_add_reference_page(struct page *);
++extern int migration_ref_count(swp_entry_t);
++extern void __migration_remove_reference(struct page *, swp_entry_t);
++extern struct page *lookup_migration_cache(swp_entry_t);
++#endif	/* CONFIG_MIGRATION_CACHE */
 +
-+	return __add_to_swap(page, 0);	/* normal swap cache */
-+}
-+#endif
-+
- #endif	/* CONFIG_MIGRATION_CACHE */
- 
  #else /* CONFIG_SWAP */
-@@ -533,6 +574,7 @@ mem_cgroup_count_swap_user(swp_entry_t e
+ 
+ #define nr_swap_pages				0L
+@@ -507,5 +531,20 @@ mem_cgroup_count_swap_user(swp_entry_t e
+ #endif
+ 
  #endif /* CONFIG_SWAP */
- 
- #ifndef CONFIG_MIGRATION_CACHE
-+#define MIGRATION_CACHE 0
- static inline void migration_remove_reference_page(struct page *p) { }
- static inline void migration_remove_reference_entry(swp_entry_t e) { }
- static inline int  migration_duplicate(swp_entry_t e) { return 0; }
-Index: linux-2.6.36-mmotm-101103-1217/mm/shmem.c
++
++#ifndef CONFIG_MIGRATION_CACHE
++static inline void migration_remove_reference_page(struct page *p) { }
++static inline void migration_remove_reference_entry(swp_entry_t e) { }
++static inline int  migration_duplicate(swp_entry_t e) { return 0; }
++static inline int  migration_add_reference_page(struct page *p) { return 0; }
++static inline int  migration_ref_count(swp_entry_t e) { return 0; }
++static inline void __migration_remove_reference(struct page *page,
++	 swp_entry_t entry) { }
++
++static inline struct page *lookup_migration_cache(swp_entry_t entry)
++{
++	return (struct page *)0;
++}
++#endif	/* !CONFIG_MIGRATION_CACHE */
+ #endif /* __KERNEL__*/
+ #endif /* _LINUX_SWAP_H */
+Index: linux-2.6.36-mmotm-101103-1217/mm/Kconfig
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/shmem.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/shmem.c
-@@ -1337,12 +1337,12 @@ repeat:
- 			delete_from_swap_cache(swappage);
- 			spin_unlock(&info->lock);
- 			copy_highpage(filepage, swappage);
-+			swap_free(swap);	/* free while locked */
- 			unlock_page(swappage);
- 			page_cache_release(swappage);
- 			flush_dcache_page(filepage);
- 			SetPageUptodate(filepage);
- 			set_page_dirty(filepage);
--			swap_free(swap);
- 		} else if (!(error = add_to_page_cache_locked(swappage, mapping,
- 					idx, GFP_NOWAIT))) {
- 			info->flags |= SHMEM_PAGEIN;
-Index: linux-2.6.36-mmotm-101103-1217/mm/memory.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/memory.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/memory.c
-@@ -2639,7 +2639,7 @@ static int do_swap_page(struct mm_struct
- 		goto out;
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/Kconfig
++++ linux-2.6.36-mmotm-101103-1217/mm/Kconfig
+@@ -219,6 +219,15 @@ config AUTO_MIGRATION
+ 	  Allows tasks' private memory to follow that task itself across
+ 	  inter-node migrations.
  
- 	entry = pte_to_swp_entry(orig_pte);
--	if (unlikely(non_swap_entry(entry))) {
-+	if (unlikely(non_swap_entry(entry) && !is_migration_cache(entry))) {
- 		if (is_migration_entry(entry)) {
- 			migration_entry_wait(mm, pmd, address);
- 		} else if (is_hwpoison_entry(entry)) {
-@@ -2783,8 +2783,8 @@ static int do_swap_page(struct mm_struct
- 	/* It's better to call commit-charge after rmap is established */
- 	mem_cgroup_commit_charge_swapin(page, ptr);
++config MIGRATION_CACHE
++	bool "Migration cache"
++	depends on MIGRATE_ON_FAULT
++	def_bool y
++	help
++	  A pseudo-swap device for migrating anon pages without the use of
++	  configured swap devices.  The kernel swap infrastructure is still
++	  required.
++
+ config PHYS_ADDR_T_64BIT
+ 	def_bool 64BIT || ARCH_PHYS_ADDR_T_64BIT
  
--	swap_free(entry);
--	if (vm_swap_full() || (vma->vm_flags & VM_LOCKED) || PageMlocked(page))
-+	if (swap_free(entry) &&
-+	    (vm_swap_full() || (vma->vm_flags & VM_LOCKED) || PageMlocked(page)))
- 		try_to_free_swap(page);
- 	unlock_page(page);
- 	if (swapcache) {
