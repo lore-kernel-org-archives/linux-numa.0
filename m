@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 4/5] numa - migration cache - use for lazy migration
-Date: Thu, 11 Nov 2010 15:22:48 -0500
-Message-ID: <20101111202248.12723.99543.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 5/5] numa - migration cache - add statistics
+Date: Thu, 11 Nov 2010 15:22:56 -0500
+Message-ID: <20101111202256.12723.27764.sendpatchset@zaphod.localdomain>
 References: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
@@ -13,66 +13,103 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Marcelo Tosatti <mtosatti@redhat.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Migration Cache  4/5 - use migration cache for lazy migration
+Migration Cache  5/N - use migration cache for lazy migration
 
-Separate migration cache patch for migrate_pages_unmap_only().
-That function is only present when the MPOL_MF_LAZY feature of
-the "Migrate-on-Fault" patch series is present.
+Add migration cache vm statistics.  We might want some statistics
+for the migration cache, should it be merged.  Here's a start.
 
-Call __add_to_swap() with the 'migration' argument set to 1
-to select the migration cache--if it's configured.  Add removal
-from mig cache to error path if try_to_unmap() fails.  This
-call is a no-op if any of the mappings to the page were successfully
-unmapped because the migration cache entry will have a non-zero
-ref count.  Calling migration_remove_reference() with a decrement
-count of '0' will only remove the entry if it already has zero
-refs--i.e., no ptes reference it.
+Note:  the '_NOENT stats are mostly for debugging.
 
-Note that here is a case where the migration cache is visible
-outside of the swap infrastructure.
+Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
-Added a check for migration cache() entry to migration_remove_reference()
-to handle the case where a page is already in the real swap cache, but
-try_to_unmap() fails when called from migrate_pages_unmap_only().  We
-don't want to pass a real swap entry further down into the mig cache.
+ include/linux/vmstat.h |    5 +++++
+ mm/swap_state.c        |   11 +++++++++--
+ mm/vmstat.c            |    8 ++++++++
+ 3 files changed, 22 insertions(+), 2 deletions(-)
 
-Signed-off-by:  Lee Schermerhorn <lee.schermerhorn@hp.com>
-
- mm/migrate.c |   17 ++++++++++++++++-
- 1 file changed, 16 insertions(+), 1 deletion(-)
-
-Index: linux-2.6.36-mmotm-101103-1217/mm/migrate.c
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/vmstat.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/migrate.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/migrate.c
-@@ -952,7 +952,17 @@ int migrate_pages_unmap_only(struct list
- 			goto unlock_page;
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/vmstat.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/vmstat.h
+@@ -65,6 +65,11 @@ enum vm_event_item { PGPGIN, PGPGOUT, PS
+ 		AUTOMIG_TASKS_MIGRATED,
+ 		AUTOMIG_PGSCANNED, AUTOMIG_PGSELECTED, AUTOMIG_PGFAILED,
+ #endif
++#ifdef CONFIG_MIGRATION_CACHE
++		MIGCACHE_ADD, MIGCACHE_REMOVE,
++		MIGCACHE_DUP, MIGCACHE_FREE,
++		MIGCACHE_DUP_NOENT, MIGCACHE_FREE_NOENT,
++#endif
+ 		NR_VM_EVENT_ITEMS
+ };
  
- 		if (PageAnon(page)) {
--			if (!PageSwapCache(page) && !add_to_swap(page)) {
-+			if (PageSwapCache(page)) {
-+				/*
-+				 * add an extra ref while we hold the page
-+				 * lock so that do_swap_page() can't rip the
-+				 * entry out from under us.
-+				 */
-+				if (migration_add_reference_page(page)) {
-+					nr_failed++;
-+					goto unlock_page;
-+				}
-+			} else if (!__add_to_swap(page, 1)) {
- 				nr_failed++;
- 				goto unlock_page;
- 			}
-@@ -965,6 +975,11 @@ int migrate_pages_unmap_only(struct list
+Index: linux-2.6.36-mmotm-101103-1217/mm/swap_state.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/swap_state.c
++++ linux-2.6.36-mmotm-101103-1217/mm/swap_state.c
+@@ -123,10 +123,13 @@ int migration_duplicate(swp_entry_t entr
  
- 		ret = try_to_unmap(page,
- 	             TTU_MIGRATE_DEFERRED|TTU_IGNORE_MLOCK|TTU_IGNORE_ACCESS);
-+		/*
-+		 * Remove extra ref.  This will free the migration cache
-+		 * entry if try_to_unmap() failed to replace any ptes.
-+		 */
-+		migration_remove_reference_page(page);
- 		if (ret != SWAP_SUCCESS || page_mapped(page)) {
- 			nr_failed++;
- 			goto unlock_page;
+ 	spin_lock_irq(&migration_space.tree_lock);
+ 	cnt = idr_find(&migration_idr, (int)swp_offset(entry));
+-	if (cnt)
++	if (cnt) {
++		count_vm_event(MIGCACHE_DUP);
+ 		atomic_inc(&cnt->i);
+-	else
++	} else {
++		count_vm_event(MIGCACHE_DUP_NOENT);
+ 		err = -ENOENT;
++	}
+ 	spin_unlock_irq(&migration_space.tree_lock);
+ 	return err;
+ }
+@@ -197,6 +200,7 @@ static void __remove_from_migration_cach
+ 
+ 	radix_tree_delete(&migration_space.page_tree, id);
+ 	idr_remove(&migration_idr, (int)id);
++	count_vm_event(MIGCACHE_REMOVE);
+ }
+ 
+ /*
+@@ -219,12 +223,14 @@ void __migration_remove_reference(struct
+ 	cnt = idr_find(&migration_idr, offset);
+ 	if (!cnt) {
+ 		spin_unlock_irq(&migration_space.tree_lock);
++		count_vm_event(MIGCACHE_FREE_NOENT);
+ 		WARN_ONCE(1, "No migration cache 'id' for entry %d\n", offset);
+ 		return;
+ 	}
+ 
+ 	VM_BUG_ON(!atomic_read(&cnt->i));
+ 
++	count_vm_event(MIGCACHE_FREE);
+ 	if (atomic_sub_and_test(1, &cnt->i)) {
+ 		__remove_from_migration_cache(page, entry.val);
+ 		spin_unlock_irq(&migration_space.tree_lock);
+@@ -299,6 +305,7 @@ int add_to_migration_cache(struct page *
+ 			set_page_private(page, entry.val);
+ 			SetPageSwapCache(page);
+ 			SetPageUptodate(page);	/* like __add_to_swap() */
++			count_vm_event(MIGCACHE_ADD);
+ 		}
+ 		spin_unlock_irq(&migration_space.tree_lock);
+ 		radix_tree_preload_end();
+Index: linux-2.6.36-mmotm-101103-1217/mm/vmstat.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/vmstat.c
++++ linux-2.6.36-mmotm-101103-1217/mm/vmstat.c
+@@ -875,6 +875,14 @@ static const char * const vmstat_text[]
+ 	"automig_pgs_selected",
+ 	"automig_pgs_failed",
+ #endif
++#ifdef CONFIG_MIGRATION_CACHE
++	"migration_cache_adds",
++	"migration_cache_removes",
++	"migration_cache_dups",
++	"migration_cache_frees",
++	"migration_cache_dup_noent",
++	"migration_cache_free_noent",
++#endif
+ #endif
+ };
+ 
