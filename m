@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 1/5] numa - migration cache - core implementation
-Date: Thu, 11 Nov 2010 15:22:22 -0500
-Message-ID: <20101111202222.12723.83724.sendpatchset@zaphod.localdomain>
+Subject: RESEND:  [PATCH/RFC 1/5] numa - migration cache - core implementation
+Date: Thu, 11 Nov 2010 15:37:25 -0500
+Message-ID: <20101111203725.12884.44733.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
@@ -11,7 +11,10 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Marcelo Tosatti <mtosatti@redhat.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Migration Cache  1/4 - Core Implementation
+Migration Cache  1/5 - Core Implementation
+
+RESEND:  because I lost the patch description when I
+added the 'boilerplate' below.
 
 At the Linux Plumber's conference, Andi Kleen encouraged me again
 to resubmit my automatic page migration patches because he thinks
@@ -42,6 +45,49 @@ Based atop the previously posted:
 I'll announce this series and the automatic/lazy migration series
 to follow on lkml, linux-mm, ...  However, I'll limit the actual
 posting to linux-numa to avoid spamming the other lists.
+
+The original implementation of the migration cache was posted by
+Marcello Tosatti in fall'04 and updated in April'05.  Those patches
+were against the Memory Hotplug project's memory migration
+implementation.
+
+The Missing Patch Description:
+
+Why a migration cache?  "Deferred migration" [a.k.a. "lazy"
+migration], where one explicitly arranges for pages to be
+unmapped from ptes [to give tasks a chance to pull those that
+they use local to themselves on next touch] results in anon pages
+being pushed to a cache for potentially long periods.  E.g., if
+no task ever touches an anon page once it's been unmapped, it will
+remain in the cache until the task exits or otherwise unmaps that
+range of its address space.  Although the migration cache depends
+on the swap infrastructure, it does not reserve any swap space.
+In fact, it does not even require that any swap space be added.
+
+Why use a cache instead of Christoph's migration ptes?  In the
+case of shared anon pages, such as can happen on fork, multiple
+pte's can point at the anon page.  By using a cache, the task
+that takes the initial fault and migrates the page need only
+update the page in the cache's radix tree and then complete the
+swap page fault.  If other tasks sharing the page subsequently
+fault on their respective cache ptes, they'll just use the new
+page in the cache.  I don't want to burden the first faulting
+task, who migrates the page, with updating the pte's of any other
+tasks sharing the page.  The migration infrastructure already
+handles anon pages that are found to be in the swap cache, so
+it "just works" [well, almost] without resorting to new mechanism.
+
+This patch contains the core implementation of a "migration cache"
+for lazy migration.  Because the migration cache is essentially a
+"pseudo-swap device", it needs to steal a[nother] swap device id,
+and the core implementation now resides in mm/swap_state.c along
+with the real swap address space functions.
+
+Subsequent patches will add the necessary checks for pages that
+are in the migration cache and for migration cache pte entries
+throughout the MM subsystem, and will modify the direct migration
+functions to use the migration cache when destination pages are
+available.
 
  include/linux/swap.h    |   63 ++++++++--
  include/linux/swapops.h |   23 +++
