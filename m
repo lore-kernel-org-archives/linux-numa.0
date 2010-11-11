@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 9/11] numa - Automatic-migration - hook to migrate on fault
-Date: Thu, 11 Nov 2010 15:02:15 -0500
-Message-ID: <20101111200215.12641.12104.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 10/11] numa - Automatic-migration - per proc automigrate kick control
+Date: Thu, 11 Nov 2010 15:02:23 -0500
+Message-ID: <20101111200223.12641.18102.sendpatchset@zaphod.localdomain>
 References: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
@@ -13,200 +13,147 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-AutoPage Migration - hook automigration to migrate-on-fault
+AutoPage Migration - add /proc/<tgid>/migrate
 
-Add a per cpuset control--auto_migrate_lazy--to use migrate-on-fault
-for auto-migration, if configured.
+Add a "migrate" control file to per process /proc subdir to allow
+external trigger of task auto [==self] migration.  When lazy
+auto-migration is enabled, this effectively resets all unmappable
+pages so that the next touch will cause a migrate on fault, if
+the page is remote from the faulting task.  This allows one to
+"poke" a task externally to force "re-affinitization on next
+touch" independent of inter-node migration.
 
-Modify migrate_to_node() to just unmap the eligible pages
-via migrate_pages_unmap_only() when MPOL_MF_LAZY flag is set.
+On read, show current value of task's "migrate_pending".  Nearly
+useless, but I wanted to avoid a "write-only" file.
 
-Set auto_migrate_lazy by default in the top cpuset.  Lazy
-automigration is preferred.  Why?  Think of the effect of
-direct, auto-migration on a multithreaded process.  [Perhaps
-I should change this flag to 'auto_migrate_direct' and default
-that to disabled?]
+On write, if value is non-zero, set migrate_pending to 1 and set
+'NOTIFY_RESUME thread info flag to cause task to handle the pending
+migration.  If value is zero, clear the migrate_pending--also not very
+useful, but falls out of the code.  Don't bother to reset the thread
+info flag when clearing migrate_pending -- just being lazy.  It's a
+no-op in this case as far as auto-migration, but might have been set
+by something else.
 
-This patch depends on the "migrate-on-fault" patch series that
-defines the MPOL_MF_LAZY flag and the migrate_pages_unmap_only()
-function.
+Signed-off-by:  Lee Schermerhorn <lee.schermerhorn@hp.com>
 
-Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
+ fs/proc/base.c     |    6 ++++
+ fs/proc/internal.h |    2 +
+ fs/proc/task_mmu.c |   70 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 78 insertions(+)
 
- include/linux/auto-migrate.h |   19 ++++++++++++++++++
- kernel/cpuset.c              |   44 ++++++++++++++++++++++++++++++++++++++++++-
- mm/mempolicy.c               |    8 ++++++-
- 3 files changed, 69 insertions(+), 2 deletions(-)
-
-Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
+Index: linux-2.6.36-mmotm-101103-1217/fs/proc/base.c
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-@@ -1092,7 +1092,10 @@ static int migrate_to_node(struct mm_str
- 		return PTR_ERR(vma);
- 
- 	if (!list_empty(&pagelist)) {
--		err = migrate_pages(&pagelist, new_node_page, dest, 0);
-+		if (is_lazy_migration(flags))
-+			err = migrate_pages_unmap_only(&pagelist);
-+		else
-+			err = migrate_pages(&pagelist, new_node_page, dest, 0);
- 		if (err)
- 			putback_lru_pages(&pagelist);
- 	}
-@@ -1260,6 +1263,9 @@ void auto_migrate_task_memory(void)
- 	 */
- 	BUG_ON(!mm);
- 
-+	if (auto_migrate_lazy(current))
-+		set_lazy_migration(flags);
-+
- 	/*
- 	 * Pass destination node as source node plus 'INVERT flag:
- 	 *    Migrate all pages NOT on destination node.
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/auto-migrate.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/auto-migrate.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/auto-migrate.h
-@@ -81,6 +81,17 @@ static inline unsigned int migrate_max_m
- {
- 	return task->migrate_max_mapcount;
- }
-+
-+extern unsigned int auto_migrate_lazy(struct task_struct *);
-+
-+#ifdef MPOL_MF_LAZY
-+#define is_lazy_migration(F) ((F) & MPOL_MF_LAZY)
-+#define set_lazy_migration(F) (F) |= MPOL_MF_LAZY
-+#else
-+#define is_lazy_migration(F) (0)
-+#define set_lazy_migration(F)
+--- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/base.c
++++ linux-2.6.36-mmotm-101103-1217/fs/proc/base.c
+@@ -2743,6 +2743,9 @@ static const struct pid_entry tgid_base_
+ 	REG("maps",       S_IRUGO, proc_maps_operations),
+ #ifdef CONFIG_NUMA
+ 	REG("numa_maps",  S_IRUGO, proc_numa_maps_operations),
++#ifdef CONFIG_AUTO_MIGRATION
++	REG("migrate",    S_IRUGO|S_IWUSR, proc_migrate_operations),
 +#endif
-+
- #else	/* !CONFIG_AUTO_MIGRATION */
- 
- static inline int is_auto_migration(int flags)
-@@ -105,6 +116,14 @@ static inline int too_soon_for_internode
- 	return 0;
- }
- 
-+static inline unsigned int auto_migrate_lazy(struct task_struct *)
-+{
-+	return 0;
-+}
-+
-+#define is_lazy_migration(F) (0)
-+#define set_lazy_migration(F)
-+
- #endif	/* CONFIG_AUTO_MIGRATION */
- 
  #endif
-Index: linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
+ 	REG("mem",        S_IRUSR|S_IWUSR, proc_mem_operations),
+ 	LNK("cwd",        proc_cwd_link),
+@@ -3080,6 +3083,9 @@ static const struct pid_entry tid_base_s
+ 	REG("maps",      S_IRUGO, proc_maps_operations),
+ #ifdef CONFIG_NUMA
+ 	REG("numa_maps", S_IRUGO, proc_numa_maps_operations),
++#ifdef CONFIG_AUTO_MIGRATION
++	REG("migrate",   S_IRUGO|S_IWUSR, proc_migrate_operations),
++#endif
+ #endif
+ 	REG("mem",       S_IRUSR|S_IWUSR, proc_mem_operations),
+ 	LNK("cwd",       proc_cwd_link),
+Index: linux-2.6.36-mmotm-101103-1217/fs/proc/internal.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/kernel/cpuset.c
-+++ linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
-@@ -140,6 +140,7 @@ typedef enum {
-  	CS_SHARED_FILE_POLICY,
- 	CS_MIGRATE_ON_FAULT,
- 	CS_AUTO_MIGRATE,
-+	CS_LAZY_MIGRATE,
- } cpuset_flagbits_t;
- 
- /* convenient tests for these bits */
-@@ -198,8 +199,14 @@ static inline int is_auto_migrate(const
- 	return test_bit(CS_AUTO_MIGRATE,  &cs->flags);
- }
- 
-+static inline int is_auto_migrate_lazy(const struct cpuset *cs)
-+{
-+	return test_bit(CS_LAZY_MIGRATE,  &cs->flags);
-+}
+--- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/internal.h
++++ linux-2.6.36-mmotm-101103-1217/fs/proc/internal.h
+@@ -59,6 +59,8 @@ extern const struct file_operations proc
+ extern const struct file_operations proc_clear_refs_operations;
+ extern const struct file_operations proc_pagemap_operations;
+ extern const struct file_operations proc_net_operations;
++extern const struct file_operations proc_migrate_operations;
 +
- static struct cpuset top_cpuset = {
--	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE)),
-+	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE) |
-+		  (1 << CS_LAZY_MIGRATE)),
- 	.auto_migrate_interval = AUTO_MIGRATE_INTERVAL_DFLT,
- 	.migrate_max_mapcount = 1,
- };
-@@ -1596,6 +1603,7 @@ typedef enum {
- 	FILE_AUTO_MIGRATE,
- 	FILE_AUTO_MIGRATE_INTERVAL,
- 	FILE_MIGRATE_MAX_MAPCOUNT,
-+	FILE_AUTO_MIGRATE_LAZY,
- } cpuset_filetype_t;
+ extern const struct inode_operations proc_net_inode_operations;
  
- static int cpuset_write_u64(struct cgroup *cgrp, struct cftype *cft, u64 val)
-@@ -1653,6 +1661,9 @@ static int cpuset_write_u64(struct cgrou
- 	case FILE_MIGRATE_MAX_MAPCOUNT:
- 		retval = update_migrate_max_mapcount(cs, val);
- 		break;
-+	case FILE_AUTO_MIGRATE_LAZY:
-+		retval = update_flag(CS_LAZY_MIGRATE, cs, val);
-+		break;
- 	default:
- 		retval = -EINVAL;
- 		break;
-@@ -1831,6 +1842,8 @@ static u64 cpuset_read_u64(struct cgroup
- 		return is_migrate_on_fault(cs);
- 	case FILE_AUTO_MIGRATE:
- 		return is_auto_migrate(cs);
-+	case FILE_AUTO_MIGRATE_LAZY:
-+		return is_auto_migrate_lazy(cs);
- 	default:
- 		BUG();
- 	}
-@@ -1990,6 +2003,13 @@ static struct cftype cft_migrate_max_map
- 	.private = FILE_MIGRATE_MAX_MAPCOUNT,
+ void proc_init_inodecache(void);
+Index: linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/task_mmu.c
++++ linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
+@@ -1016,4 +1016,74 @@ const struct file_operations proc_numa_m
+ 	.llseek		= seq_lseek,
+ 	.release	= seq_release_private,
  };
- 
-+static struct cftype cft_auto_migrate_lazy = {
-+	.name = "auto_migrate_lazy",
-+	.read_u64 = cpuset_read_u64,
-+	.write_u64 = cpuset_write_u64,
-+	.private = FILE_AUTO_MIGRATE_LAZY,
-+};
-+
- static int cpuset_populate(struct cgroup_subsys *ss, struct cgroup *cont)
- {
- 	int err;
-@@ -2019,6 +2039,9 @@ static int cpuset_populate(struct cgroup
- 	err = add_auto_migration_file(cont, ss, &cft_migrate_max_mapcount);
- 	if (err < 0)
- 		return err;
-+	err = add_auto_migration_file(cont, ss, &cft_auto_migrate_lazy);
-+	if (err < 0)
-+		return err;
- 	/* memory_pressure_enabled is in root cpuset only */
- 	if (!cont->parent)
- 		err = cgroup_add_file(cont, ss,
-@@ -2101,6 +2124,8 @@ static struct cgroup_subsys_state *cpuse
- 		set_bit(CS_MIGRATE_ON_FAULT, &cs->flags);
- 	if (is_auto_migrate(parent))
- 		set_bit(CS_AUTO_MIGRATE, &cs->flags);
-+	if (is_auto_migrate_lazy(parent))
-+		set_bit(CS_LAZY_MIGRATE, &cs->flags);
- 	set_bit(CS_SCHED_LOAD_BALANCE, &cs->flags);
- 	cs->auto_migrate_interval = parent->auto_migrate_interval;
- 	cs->migrate_max_mapcount  = parent->migrate_max_mapcount;
-@@ -2874,3 +2899,20 @@ void cpuset_task_status_allowed(struct s
- 	seq_nodemask_list(m, &task->mems_allowed);
- 	seq_printf(m, "\n");
- }
 +
 +#ifdef CONFIG_AUTO_MIGRATION
-+unsigned int auto_migrate_lazy(struct task_struct *task)
++/*
++ * read/write task's "migrate_pending" flag.
++ * on write, set TIF_NOTIFY_RESUME thread info flag so that task
++ * will handle "migrate_pending" on next return to user space --
++ * no later than next clock tick.
++ */
++static ssize_t proc_migrate_read(struct file *file, char __user *buf,
++				  size_t count, loff_t *ppos)
 +{
-+	unsigned int lazy;
++	struct task_struct *task;
++	char buffer[PROC_NUMBUF];
++	size_t len;
++	int migpend;
++	loff_t __ppos = *ppos;
 +
-+	if (task_cs(current) == &top_cpuset) {
-+		/* Don't need rcu for top_cpuset.  It's never freed. */
-+		lazy = is_auto_migrate_lazy(&top_cpuset);
-+	} else {
-+		rcu_read_lock();
-+		lazy = is_auto_migrate_lazy(task_cs(current));
-+		rcu_read_unlock();
-+	}
-+	return lazy;
++	task = get_proc_task(file->f_dentry->d_inode);
++	if (!task)
++		return -ESRCH;
++	migpend = task->migrate_pending;
++	put_task_struct(task);
++
++	len = snprintf(buffer, sizeof(buffer), "%i\n", migpend);
++	if (__ppos >= len)
++		return 0;
++	if (count > len-__ppos)
++		count = len-__ppos;
++	if (copy_to_user(buf, buffer + __ppos, count))
++		return -EFAULT;
++	*ppos = __ppos + count;
++	return count;
 +}
++
++static ssize_t proc_migrate_write(struct file *file, const char __user *buf,
++				   size_t count, loff_t *ppos)
++{
++	struct task_struct *task;
++	char buffer[PROC_NUMBUF], *end;
++	int migpend;
++
++	if (!capable(CAP_SYS_RESOURCE))
++		return -EPERM;
++	memset(buffer, 0, sizeof(buffer));
++	if (count > sizeof(buffer) - 1)
++		count = sizeof(buffer) - 1;
++	if (copy_from_user(buffer, buf, count))
++		return -EFAULT;
++	migpend = simple_strtol(buffer, &end, 0);
++	if (*end == '\n')
++		end++;
++	if (end - buffer == 0)
++		return -EIO;
++
++	task = get_proc_task(file->f_dentry->d_inode);
++	if (!task)
++		return -ESRCH;
++	task->migrate_pending = !!migpend;
++	if (migpend)
++		set_tsk_thread_flag(task, TIF_NOTIFY_RESUME);
++	put_task_struct(task);
++
++	return end - buffer;
++}
++
++const struct file_operations proc_migrate_operations = {
++	.read 		= proc_migrate_read,
++	.write		= proc_migrate_write,
++};
 +#endif
+ #endif
