@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 2/14] Shared Policy: move shared policy to inode/mapping
-Date: Thu, 11 Nov 2010 14:12:06 -0500
-Message-ID: <20101111191206.12370.39099.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 1/14] Shared Policy: Miscellaneous Cleanup
+Date: Thu, 11 Nov 2010 14:11:56 -0500
+Message-ID: <20101111191156.12370.13564.sendpatchset@zaphod.localdomain>
 References: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111191147.12370.66074.sendpatchset@zaphod.localdomain>
@@ -13,374 +13,443 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-Shared Policy Infrastructure - move shared policy to inode/mapping
+Shared Policy - Miscellaneous shared policy cleanup
 
-This patch starts the process of cleaning the shmem shared
-[mem]policy infrastructure:
-+ to eliminate use of on-stack pseudo-vmas for shmem allocations
-  which will simplify several shmem internal APIs and functions.
-+ for use with hugetlb shmem segments and
-+ eventually, I hope, for use with generic mmap()ed files.
+Some miscellaneous cleanup to use "sp" for shared policy in routines
+that take one as an arg.  Prior use of "info" seemed misleading, as
+it also refers to the shm_inode_info.  And use of "p" seemed just
+plain inconsistent.
 
-In this patch, the shared policy struct in the shmem and hugetlbfs
-extended inodes are moved to the generic address space struct
-where it will be available to any file type,  and fixes up the
-existing code to accomodate this change.
+Additional cleanup/reorg of the numa_memory_policy.txt doc.
 
-Details:
-
-1) create a shared_policy.h header and move the shared policy
-   support from mempolicy.h to shared_policy.h.
-
-2) add a struct shared_policy pointer to struct address_space
-   This effectively adds it to each inode in i_data.  get_policy
-   vma ops will locate this via vma->vm_file->f_mapping->spolicy.
-   Modify [temporarily] mpol_shared_policy_init() to initialize
-   via a shared policy pointer arg.
-
-	A subsequent patch will replace this with a pointer
-	to a dynamically allocated mempolicy and will make
-	the pointer dependent on CONFIG_NUMA.  Then, all
-	accesses to spolicy will also be made dependent on
-	CONFIG_NUMA via wrappers.
-
-3) modify mpol_shared_policy_lookup() to return NULL if
-   spolicy pointer contains NULL.  get_vma_policy() will
-   substitute the process policy, if any, else the default
-   policy.
-
-4) modify shmem, the only existing user of shared policy
-   infrastructure, to work with changes above.  At this
-   point, just use the shared_policy embedded in the shmem
-   inode info struct.  A later patch will dynamically
-   allocate the struct when needed.
-
-   Actually, hugetlbfs inodes also contain a shared policy, but
-   the vma's get|set_policy ops are not hooked up.  This patch
-   modifies hugetlbfs_get_inode() to initialize the shared
-   policy struct embedded in its info struct via the i_mapping's
-   spolicy pointer.  A later patch will "hook up" hugetlb
-   mappings to the get|set_policy ops.
-
+This patch is in preparation for additional shared policy rework.
+I wanted to break the minor "cleanup" changes out into a separate
+patch.
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
- fs/hugetlbfs/inode.c          |    3 +
- include/linux/fs.h            |    2 +
- include/linux/mempolicy.h     |   53 ---------------------------------
- include/linux/shared_policy.h |   66 ++++++++++++++++++++++++++++++++++++++++++
- mm/mempolicy.c                |    2 -
- mm/shmem.c                    |   37 ++++++++++++-----------
- 6 files changed, 92 insertions(+), 71 deletions(-)
+ Documentation/vm/numa_memory_policy.txt |  244 +++++++++++++++++---------------
+ include/linux/mempolicy.h               |   10 -
+ mm/mempolicy.c                          |   24 +--
+ 3 files changed, 156 insertions(+), 122 deletions(-)
 
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/fs.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/fs.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/fs.h
-@@ -646,6 +646,8 @@ struct address_space {
- 	spinlock_t		private_lock;	/* for use by the address_space */
- 	struct list_head	private_list;	/* ditto */
- 	struct address_space	*assoc_mapping;	/* ditto */
-+
-+	struct shared_policy	*spolicy;
- } __attribute__((aligned(sizeof(long))));
- 	/*
- 	 * On most architectures that alignment is already the case; but
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/mempolicy.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
-@@ -64,10 +64,9 @@ enum mpol_rebind_step {
- 
- #include <linux/mmzone.h>
- #include <linux/slab.h>
--#include <linux/rbtree.h>
--#include <linux/spinlock.h>
- #include <linux/nodemask.h>
- #include <linux/pagemap.h>
-+#include <linux/shared_policy.h>
- 
- struct mm_struct;
- 
-@@ -172,32 +171,6 @@ static inline int mpol_equal(struct memp
- 	return __mpol_equal(a, b);
- }
- 
--/*
-- * Tree of shared policies for a shared memory region.
-- * Maintain the policies in a pseudo mm that contains vmas. The vmas
-- * carry the policy. As a special twist the pseudo mm is indexed in pages, not
-- * bytes, so that we can work with shared memory segments bigger than
-- * unsigned long.
-- */
--
--struct sp_node {
--	struct rb_node nd;
--	unsigned long start, end;
--	struct mempolicy *policy;
--};
--
--struct shared_policy {
--	struct rb_root root;
--	spinlock_t lock;
--};
--
--void mpol_shared_policy_init(struct shared_policy *sp, struct mempolicy *mpol);
--int mpol_set_shared_policy(struct shared_policy *sp,
--				struct vm_area_struct *vma,
--				struct mempolicy *new);
--void mpol_free_shared_policy(struct shared_policy *sp);
--struct mempolicy *mpol_shared_policy_lookup(struct shared_policy *sp,
--					    unsigned long idx);
- 
- extern void numa_default_policy(void);
- extern void numa_policy_init(void);
-@@ -281,30 +254,6 @@ static inline struct mempolicy *mpol_dup
- {
- 	return NULL;
- }
--
--struct shared_policy {};
--
--static inline int mpol_set_shared_policy(struct shared_policy *sp,
--					struct vm_area_struct *vma,
--					struct mempolicy *new)
--{
--	return -EINVAL;
--}
--
--static inline void mpol_shared_policy_init(struct shared_policy *sp,
--						struct mempolicy *mpol)
--{
--}
--
--static inline void mpol_free_shared_policy(struct shared_policy *sp)
--{
--}
--
--static inline struct mempolicy *
--mpol_shared_policy_lookup(struct shared_policy *sp, unsigned long idx)
--{
--	return NULL;
--}
- 
- #define vma_policy(vma) NULL
- #define vma_set_policy(vma, pol) do {} while(0)
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-===================================================================
---- /dev/null
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/shared_policy.h
-@@ -0,0 +1,66 @@
-+#ifndef _LINUX_SHARED_POLICY_H
-+#define _LINUX_SHARED_POLICY_H 1
-+
-+#include <linux/spinlock.h>
-+#include <linux/rbtree.h>
-+
-+/*
-+ * Tree of shared policies for a shared memory regions and memory
-+ * mapped files.
-+TODO:  wean the low level shared policies from the notion of vmas.
-+       just use inode, offset, length
-+ * Maintain the policies in a pseudo mm that contains vmas. The vmas
-+ * carry the policy. As a special twist the pseudo mm is indexed in pages, not
-+ * bytes, so that we can work with shared memory segments bigger than
-+ * unsigned long.
-+ */
-+
-+#ifdef CONFIG_NUMA
-+
-+struct sp_node {
-+	struct rb_node nd;
-+	unsigned long start, end;
-+	struct mempolicy *policy;
-+};
-+
-+struct shared_policy {
-+	struct rb_root root;
-+	spinlock_t lock;	/* protects rb tree */
-+};
-+
-+void mpol_shared_policy_init(struct shared_policy *sp, struct mempolicy *mpol);
-+int mpol_set_shared_policy(struct shared_policy *,
-+				struct vm_area_struct *,
-+				struct mempolicy *);
-+void mpol_free_shared_policy(struct shared_policy *);
-+struct mempolicy *mpol_shared_policy_lookup(struct shared_policy *,
-+					    unsigned long);
-+
-+#else /* !NUMA */
-+
-+struct shared_policy {};
-+
-+static inline int mpol_set_shared_policy(struct shared_policy *info,
-+					struct vm_area_struct *vma,
-+					struct mempolicy *new)
-+{
-+	return -EINVAL;
-+}
-+
-+static inline void mpol_shared_policy_init(struct shared_policy *sp,
-+						struct mempolicy *mpol)
-+{
-+}
-+
-+static inline void mpol_free_shared_policy(struct shared_policy *p)
-+{
-+}
-+
-+static inline struct mempolicy *
-+mpol_shared_policy_lookup(struct shared_policy *sp, unsigned long idx)
-+{
-+	return NULL;
-+}
-+#endif
-+
-+#endif /* _LINUX_SHARED_POLICY_H */
 Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
 +++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-@@ -2053,7 +2053,7 @@ mpol_shared_policy_lookup(struct shared_
- 	struct mempolicy *pol = NULL;
- 	struct sp_node *sn;
- 
--	if (!sp->root.rb_node)
-+	if (!sp || !sp->root.rb_node)
- 		return NULL;
- 	spin_lock(&sp->lock);
- 	sn = sp_lookup(sp, idx, idx+1);
-Index: linux-2.6.36-mmotm-101103-1217/mm/shmem.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/shmem.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/shmem.c
-@@ -1146,15 +1146,14 @@ static struct mempolicy *shmem_get_sbmpo
- }
- #endif /* CONFIG_TMPFS */
- 
--static struct page *shmem_swapin(swp_entry_t entry, gfp_t gfp,
--			struct shmem_inode_info *info, unsigned long idx)
-+struct page *shmem_swapin(swp_entry_t entry, gfp_t gfp,
-+				struct shared_policy *sp, unsigned long idx)
- {
- 	struct mempolicy mpol, *spol;
- 	struct vm_area_struct pvma;
- 	struct page *page;
- 
--	spol = mpol_cond_copy(&mpol,
--				mpol_shared_policy_lookup(&info->policy, idx));
-+	spol = mpol_cond_copy(&mpol, mpol_shared_policy_lookup(sp, idx));
- 
- 	/* Create a pseudo vma that just contains the policy */
- 	pvma.vm_start = 0;
-@@ -1165,8 +1164,8 @@ static struct page *shmem_swapin(swp_ent
- 	return page;
- }
- 
--static struct page *shmem_alloc_page(gfp_t gfp,
--			struct shmem_inode_info *info, unsigned long idx)
-+static struct page *shmem_alloc_page(gfp_t gfp, struct shared_policy *sp,
-+				unsigned long idx)
- {
- 	struct vm_area_struct pvma;
- 
-@@ -1174,7 +1173,7 @@ static struct page *shmem_alloc_page(gfp
- 	pvma.vm_start = 0;
- 	pvma.vm_pgoff = idx;
- 	pvma.vm_ops = NULL;
--	pvma.vm_policy = mpol_shared_policy_lookup(&info->policy, idx);
-+	pvma.vm_policy = mpol_shared_policy_lookup(sp, idx);
- 
- 	/*
- 	 * alloc_page_vma() will drop the shared policy reference
-@@ -1188,14 +1187,14 @@ static inline void shmem_show_mpol(struc
- }
- #endif /* CONFIG_TMPFS */
- 
--static inline struct page *shmem_swapin(swp_entry_t entry, gfp_t gfp,
--			struct shmem_inode_info *info, unsigned long idx)
-+static inline struct page *shmem_swapin(swp_entry_t entry, gfp_t gfp, void *sp,
-+						unsigned long idx)
- {
- 	return swapin_readahead(entry, gfp, NULL, 0);
- }
- 
--static inline struct page *shmem_alloc_page(gfp_t gfp,
--			struct shmem_inode_info *info, unsigned long idx)
-+static inline struct page *shmem_alloc_page(gfp_t gfp, void *sp,
-+						unsigned long idx)
- {
- 	return alloc_page(gfp);
- }
-@@ -1260,7 +1259,7 @@ repeat:
- 		radix_tree_preload_end();
- 		if (sgp != SGP_READ && !prealloc_page) {
- 			/* We don't care if this fails */
--			prealloc_page = shmem_alloc_page(gfp, info, idx);
-+			prealloc_page = shmem_alloc_page(gfp, mapping->spolicy, idx);
- 			if (prealloc_page) {
- 				if (mem_cgroup_cache_charge(prealloc_page,
- 						current->mm, GFP_KERNEL)) {
-@@ -1293,7 +1292,8 @@ repeat:
- 				*type |= VM_FAULT_MAJOR;
- 			}
- 			spin_unlock(&info->lock);
--			swappage = shmem_swapin(swap, gfp, info, idx);
-+			swappage = shmem_swapin(swap, gfp, mapping->spolicy,
-+									idx);
- 			if (!swappage) {
- 				spin_lock(&info->lock);
- 				entry = shmem_swp_alloc(info, idx, sgp);
-@@ -1420,7 +1420,7 @@ repeat:
- 
- 			if (!prealloc_page) {
- 				spin_unlock(&info->lock);
--				filepage = shmem_alloc_page(gfp, info, idx);
-+				filepage = shmem_alloc_page(gfp, mapping->spolicy, idx);
- 				if (!filepage) {
- 					shmem_unacct_blocks(info->flags, 1);
- 					shmem_free_blocks(inode, 1);
-@@ -1608,7 +1608,8 @@ static struct inode *shmem_get_inode(str
- 			inode->i_mapping->a_ops = &shmem_aops;
- 			inode->i_op = &shmem_inode_operations;
- 			inode->i_fop = &shmem_file_operations;
--			mpol_shared_policy_init(&info->policy,
-+			inode->i_mapping->spolicy = &info->policy;
-+			mpol_shared_policy_init(inode->i_mapping->spolicy,
- 						 shmem_get_sbmpol(sbinfo));
- 			break;
- 		case S_IFDIR:
-@@ -1623,7 +1624,9 @@ static struct inode *shmem_get_inode(str
- 			 * Must not load anything in the rbtree,
- 			 * mpol_free_shared_policy will not be called.
- 			 */
--			mpol_shared_policy_init(&info->policy, NULL);
-+			inode->i_mapping->spolicy = &info->policy;
-+			mpol_shared_policy_init(inode->i_mapping->spolicy,
-+						NULL);
- 			break;
- 		}
- 	} else
-@@ -2419,7 +2422,7 @@ static void shmem_destroy_inode(struct i
- {
- 	if ((inode->i_mode & S_IFMT) == S_IFREG) {
- 		/* only struct inode is valid if it's an inline symlink */
--		mpol_free_shared_policy(&SHMEM_I(inode)->policy);
-+		mpol_free_shared_policy(inode->i_mapping->spolicy);
+@@ -2185,7 +2185,7 @@ put_mpol:
  	}
- 	kmem_cache_free(shmem_inode_cachep, SHMEM_I(inode));
  }
-Index: linux-2.6.36-mmotm-101103-1217/fs/hugetlbfs/inode.c
+ 
+-int mpol_set_shared_policy(struct shared_policy *info,
++int mpol_set_shared_policy(struct shared_policy *sp,
+ 			struct vm_area_struct *vma, struct mempolicy *npol)
+ {
+ 	int err;
+@@ -2203,30 +2203,36 @@ int mpol_set_shared_policy(struct shared
+ 		if (!new)
+ 			return -ENOMEM;
+ 	}
+-	err = shared_policy_replace(info, vma->vm_pgoff, vma->vm_pgoff+sz, new);
++	err = shared_policy_replace(sp, vma->vm_pgoff, vma->vm_pgoff+sz, new);
+ 	if (err && new)
+ 		kmem_cache_free(sn_cache, new);
+ 	return err;
+ }
+ 
+-/* Free a backing policy store on inode delete. */
+-void mpol_free_shared_policy(struct shared_policy *p)
++/**
++ * mpol_free_shared_policy() - Free a backing policy store on inode delete.
++ * @sp - shared policy structure to free
++ *
++ * Frees the shared policy red-black tree, if any, before freeing the
++ * shared policy struct itself.
++ */
++void mpol_free_shared_policy(struct shared_policy *sp)
+ {
+ 	struct sp_node *n;
+ 	struct rb_node *next;
+ 
+-	if (!p->root.rb_node)
++	if (!sp->root.rb_node)
+ 		return;
+-	spin_lock(&p->lock);
+-	next = rb_first(&p->root);
++	spin_lock(&sp->lock);
++	next = rb_first(&sp->root);
+ 	while (next) {
+ 		n = rb_entry(next, struct sp_node, nd);
+ 		next = rb_next(&n->nd);
+-		rb_erase(&n->nd, &p->root);
++		rb_erase(&n->nd, &sp->root);
+ 		mpol_put(n->policy);
+ 		kmem_cache_free(sn_cache, n);
+ 	}
+-	spin_unlock(&p->lock);
++	spin_unlock(&sp->lock);
+ }
+ 
+ /* assumes fs == KERNEL_DS */
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/hugetlbfs/inode.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/hugetlbfs/inode.c
-@@ -472,7 +472,8 @@ static struct inode *hugetlbfs_get_inode
- 		 * call mpol_free_shared_policy() it will just return because
- 		 * the rb tree will still be empty.
- 		 */
--		mpol_shared_policy_init(&info->policy, NULL);
-+		inode->i_mapping->spolicy = &info->policy;
-+		mpol_shared_policy_init(inode->i_mapping->spolicy, NULL);
- 		switch (mode & S_IFMT) {
- 		default:
- 			init_special_inode(inode, mode, dev);
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/mempolicy.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/mempolicy.h
+@@ -81,7 +81,7 @@ struct mm_struct;
+  * the process policy is used. Interrupts ignore the memory policy
+  * of the current process.
+  *
+- * Locking policy for interlave:
++ * Locking policy for interleave:
+  * In process context there is no locking because only the process accesses
+  * its own state. All vma manipulation is somewhat protected by a down_read on
+  * mmap_sem.
+@@ -192,10 +192,10 @@ struct shared_policy {
+ };
+ 
+ void mpol_shared_policy_init(struct shared_policy *sp, struct mempolicy *mpol);
+-int mpol_set_shared_policy(struct shared_policy *info,
++int mpol_set_shared_policy(struct shared_policy *sp,
+ 				struct vm_area_struct *vma,
+ 				struct mempolicy *new);
+-void mpol_free_shared_policy(struct shared_policy *p);
++void mpol_free_shared_policy(struct shared_policy *sp);
+ struct mempolicy *mpol_shared_policy_lookup(struct shared_policy *sp,
+ 					    unsigned long idx);
+ 
+@@ -284,7 +284,7 @@ static inline struct mempolicy *mpol_dup
+ 
+ struct shared_policy {};
+ 
+-static inline int mpol_set_shared_policy(struct shared_policy *info,
++static inline int mpol_set_shared_policy(struct shared_policy *sp,
+ 					struct vm_area_struct *vma,
+ 					struct mempolicy *new)
+ {
+@@ -296,7 +296,7 @@ static inline void mpol_shared_policy_in
+ {
+ }
+ 
+-static inline void mpol_free_shared_policy(struct shared_policy *p)
++static inline void mpol_free_shared_policy(struct shared_policy *sp)
+ {
+ }
+ 
+Index: linux-2.6.36-mmotm-101103-1217/Documentation/vm/numa_memory_policy.txt
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/Documentation/vm/numa_memory_policy.txt
++++ linux-2.6.36-mmotm-101103-1217/Documentation/vm/numa_memory_policy.txt
+@@ -12,9 +12,10 @@ Memory policies should not be confused w
+ (Documentation/cgroups/cpusets.txt)
+ which is an administrative mechanism for restricting the nodes from which
+ memory may be allocated by a set of processes. Memory policies are a
+-programming interface that a NUMA-aware application can take advantage of.  When
+-both cpusets and policies are applied to a task, the restrictions of the cpuset
+-takes priority.  See "MEMORY POLICIES AND CPUSETS" below for more details.
++programming interface that a NUMA-aware application can take advantage of.
++When both cpusets and policies are applied to a task, the restrictions of the
++cpuset takes priority.  See "MEMORY POLICIES AND CPUSETS" below for more
++details.
+ 
+ MEMORY POLICY CONCEPTS
+ 
+@@ -56,7 +57,10 @@ most general to most specific:
+ 	A task policy applies only to pages allocated after the policy is
+ 	installed.  Any pages already faulted in by the task when the task
+ 	changes its task policy remain where they were allocated based on
+-	the policy at the time they were allocated.
++	the policy at the time they were allocated.  The Memory Policy API
++	defines a flag to request that new pages be allocated to obey a newly
++	installed memory policy, and that the contents and state of the
++	original pages be migrated to the new pages.
+ 
+     VMA Policy:  A "VMA" or "Virtual Memory Area" refers to a range of a task's
+     virtual address space.  A task may define a specific policy for a range
+@@ -109,7 +113,7 @@ most general to most specific:
+     object share the policy, and all pages allocated for the shared object,
+     by any task, will obey the shared policy.
+ 
+-	As of 2.6.22, only shared memory segments, created by shmget() or
++	As of 2.6.28, only shared memory segments, created by shmget() or
+ 	mmap(MAP_ANONYMOUS|MAP_SHARED), support shared policy.  When shared
+ 	policy support was added to Linux, the associated data structures were
+ 	added to hugetlbfs shmem segments.  At the time, hugetlbfs did not
+@@ -128,25 +132,35 @@ most general to most specific:
+ 	The shared policy infrastructure supports different policies on subset
+ 	ranges of the shared object.  However, Linux still splits the VMA of
+ 	the task that installs the policy for each range of distinct policy.
+-	Thus, different tasks that attach to a shared memory segment can have
++	Thus, different tasks that attach to a shared memory object can have
+ 	different VMA configurations mapping that one shared object.  This
+ 	can be seen by examining the /proc/<pid>/numa_maps of tasks sharing
+-	a shared memory region, when one task has installed shared policy on
+-	one or more ranges of the region.
++	a shared memory region.  When one task has installed shared policy on
++	one or more ranges of the region, the numa_maps of that task will
++	show different policies than the numa_maps of other tasks mapping the
++	shared object.  However, the installed shared policy with be used for
++	all pages allocated for the shared object by any of the attached tasks.
++
++	When installing shared policy on a shared object, the virtual address
++	range specified can be viewed as a "direct mapped", linear window onto
++	the underlying object.  As a result, attempting to install a shared
++	memory policy on a non-linear, shared mapping WILL [probably] install
++	the policy for some range of the object, but this range will not
++	necessarily correspond to the actual pages mapped non-linearly into the 	virtual address range.  Thus, applying a shared policy to a non-linear
++	mapping can be considered an undefined operation.
+ 
+ Components of Memory Policies
+ 
+     A Linux memory policy consists of a "mode", optional mode flags, and an
+     optional set of nodes.  The mode determines the behavior of the policy,
+-    the optional mode flags determine the behavior of the mode, and the
+-    optional set of nodes can be viewed as the arguments to the policy
+-    behavior.
+-
+-   Internally, memory policies are implemented by a reference counted
+-   structure, struct mempolicy.  Details of this structure will be discussed
+-   in context, below, as required to explain the behavior.
++    the optional mode flags determine the behavior of the mode, and the optional
++    set of nodes can be viewed as the arguments to the policy behavior.
+ 
+-   Linux memory policy supports the following 4 behavioral modes:
++    Internally, memory policies are implemented by a reference counted
++    structure, struct mempolicy.  Details of this structure will be discussed
++    in context, below, as required to explain the behavior.
++
++    Linux memory policy supports the following 4 behavioral modes:
+ 
+ 	Default Mode--MPOL_DEFAULT:  This mode is only used in the memory
+ 	policy APIs.  Internally, MPOL_DEFAULT is converted to the NULL
+@@ -174,7 +188,6 @@ Components of Memory Policies
+ 	allocation fails, the kernel will search other nodes, in order of
+ 	increasing distance from the preferred node based on information
+ 	provided by the platform firmware.
+-	containing the cpu where the allocation takes place.
+ 
+ 	    Internally, the Preferred policy uses a single node--the
+ 	    preferred_node member of struct mempolicy.  When the internal
+@@ -185,9 +198,11 @@ Components of Memory Policies
+ 
+ 	    It is possible for the user to specify that local allocation is
+ 	    always preferred by passing an empty nodemask with this mode.
++	    Note that this is the only way to specify local allocation for
++	    a VMA or Shared policy when the task policy is non-default.
+ 	    If an empty nodemask is passed, the policy cannot use the
+ 	    MPOL_F_STATIC_NODES or MPOL_F_RELATIVE_NODES flags described
+-	    below.
++	    in the MEMORY POLICIES AND CPUSETS section below.
+ 
+ 	MPOL_INTERLEAVED:  This mode specifies that page allocations be
+ 	interleaved, on a page granularity, across the nodes specified in
+@@ -211,87 +226,13 @@ Components of Memory Policies
+ 	    on the order in which they are allocated, rather than based on any
+ 	    page offset into an address range or file.  During system boot up,
+ 	    the temporary interleaved system default policy works in this
+-	    mode.
++	    mode to distribute boot-time allocations around the nodes with
++	    memory.
+ 
+-   Linux memory policy supports the following optional mode flags:
++    Linux memory policy supports optional "mode flags" for controlling the
++    interaction of memory policies with cpuset resource contraints.  The flags
++    are described in the MEMORY POLICIES AND CPUSETS section below.
+ 
+-	MPOL_F_STATIC_NODES:  This flag specifies that the nodemask passed by
+-	the user should not be remapped if the task or VMA's set of allowed
+-	nodes changes after the memory policy has been defined.
+-
+-	    Without this flag, anytime a mempolicy is rebound because of a
+-	    change in the set of allowed nodes, the node (Preferred) or
+-	    nodemask (Bind, Interleave) is remapped to the new set of
+-	    allowed nodes.  This may result in nodes being used that were
+-	    previously undesired.
+-
+-	    With this flag, if the user-specified nodes overlap with the
+-	    nodes allowed by the task's cpuset, then the memory policy is
+-	    applied to their intersection.  If the two sets of nodes do not
+-	    overlap, the Default policy is used.
+-
+-	    For example, consider a task that is attached to a cpuset with
+-	    mems 1-3 that sets an Interleave policy over the same set.  If
+-	    the cpuset's mems change to 3-5, the Interleave will now occur
+-	    over nodes 3, 4, and 5.  With this flag, however, since only node
+-	    3 is allowed from the user's nodemask, the "interleave" only
+-	    occurs over that node.  If no nodes from the user's nodemask are
+-	    now allowed, the Default behavior is used.
+-
+-	    MPOL_F_STATIC_NODES cannot be combined with the
+-	    MPOL_F_RELATIVE_NODES flag.  It also cannot be used for
+-	    MPOL_PREFERRED policies that were created with an empty nodemask
+-	    (local allocation).
+-
+-	MPOL_F_RELATIVE_NODES:  This flag specifies that the nodemask passed
+-	by the user will be mapped relative to the set of the task or VMA's
+-	set of allowed nodes.  The kernel stores the user-passed nodemask,
+-	and if the allowed nodes changes, then that original nodemask will
+-	be remapped relative to the new set of allowed nodes.
+-
+-	    Without this flag (and without MPOL_F_STATIC_NODES), anytime a
+-	    mempolicy is rebound because of a change in the set of allowed
+-	    nodes, the node (Preferred) or nodemask (Bind, Interleave) is
+-	    remapped to the new set of allowed nodes.  That remap may not
+-	    preserve the relative nature of the user's passed nodemask to its
+-	    set of allowed nodes upon successive rebinds: a nodemask of
+-	    1,3,5 may be remapped to 7-9 and then to 1-3 if the set of
+-	    allowed nodes is restored to its original state.
+-
+-	    With this flag, the remap is done so that the node numbers from
+-	    the user's passed nodemask are relative to the set of allowed
+-	    nodes.  In other words, if nodes 0, 2, and 4 are set in the user's
+-	    nodemask, the policy will be effected over the first (and in the
+-	    Bind or Interleave case, the third and fifth) nodes in the set of
+-	    allowed nodes.  The nodemask passed by the user represents nodes
+-	    relative to task or VMA's set of allowed nodes.
+-
+-	    If the user's nodemask includes nodes that are outside the range
+-	    of the new set of allowed nodes (for example, node 5 is set in
+-	    the user's nodemask when the set of allowed nodes is only 0-3),
+-	    then the remap wraps around to the beginning of the nodemask and,
+-	    if not already set, sets the node in the mempolicy nodemask.
+-
+-	    For example, consider a task that is attached to a cpuset with
+-	    mems 2-5 that sets an Interleave policy over the same set with
+-	    MPOL_F_RELATIVE_NODES.  If the cpuset's mems change to 3-7, the
+-	    interleave now occurs over nodes 3,5-6.  If the cpuset's mems
+-	    then change to 0,2-3,5, then the interleave occurs over nodes
+-	    0,3,5.
+-
+-	    Thanks to the consistent remapping, applications preparing
+-	    nodemasks to specify memory policies using this flag should
+-	    disregard their current, actual cpuset imposed memory placement
+-	    and prepare the nodemask as if they were always located on
+-	    memory nodes 0 to N-1, where N is the number of memory nodes the
+-	    policy is intended to manage.  Let the kernel then remap to the
+-	    set of memory nodes allowed by the task's cpuset, as that may
+-	    change over time.
+-
+-	    MPOL_F_RELATIVE_NODES cannot be combined with the
+-	    MPOL_F_STATIC_NODES flag.  It also cannot be used for
+-	    MPOL_PREFERRED policies that were created with an empty nodemask
+-	    (local allocation).
+ 
+ MEMORY POLICY REFERENCE COUNTING
+ 
+@@ -435,19 +376,106 @@ MEMORY POLICIES AND CPUSETS
+ Memory policies work within cpusets as described above.  For memory policies
+ that require a node or set of nodes, the nodes are restricted to the set of
+ nodes whose memories are allowed by the cpuset constraints.  If the nodemask
+-specified for the policy contains nodes that are not allowed by the cpuset and
+-MPOL_F_RELATIVE_NODES is not used, the intersection of the set of nodes
+-specified for the policy and the set of nodes with memory is used.  If the
+-result is the empty set, the policy is considered invalid and cannot be
+-installed.  If MPOL_F_RELATIVE_NODES is used, the policy's nodes are mapped
+-onto and folded into the task's set of allowed nodes as previously described.
++specified for the policy contains nodes that are not allowed by the cpuset [and
++MPOL_F_RELATIVE_NODES is not used--see below], the intersection of the set of
++nodes specified for the policy and the set of nodes with memory is used.  If
++the result is the empty set [and MPOL_F_STATIC_NODES is not used--see below],
++the policy is considered invalid and cannot be installed.
+ 
+ The interaction of memory policies and cpusets can be problematic when tasks
+ in two cpusets share access to a memory region, such as shared memory segments
+ created by shmget() of mmap() with the MAP_ANONYMOUS and MAP_SHARED flags, and
+ any of the tasks install shared policy on the region, only nodes whose
+-memories are allowed in both cpusets may be used in the policies.  Obtaining
+-this information requires "stepping outside" the memory policy APIs to use the
+-cpuset information and requires that one know in what cpusets other task might
+-be attaching to the shared region.  Furthermore, if the cpusets' allowed
+-memory sets are disjoint, "local" allocation is the only valid policy.
++memories are allowed in both cpusets may be used in the policies.  Since
++2.6.26, applications can determine the allowed memories using the
++get_mempolicy() API with the MPOL_F_MEMS_ALLOWED flag.  However, one still
++can't easily determine in what cpusets other task might be attaching to the
++shared region.  Furthermore, if the cpusets' allowed memory sets are disjoint,
++"local" allocation is the only valid policy.
++
++To address some of the issues with the interaction of memory policies with
++cpusets, Linux supports two optional "mode flags".  These flags modify the
++interpretation of the set of nodes associated with a memory policy when:
++
++    1) the cpuset does not allow all of the nodes specified in the policy,
++    2) the cpuset allowed nodes changes,
++    3) the task is moved to a cpuset with a different set of allowed nodes.
++
++
++    MPOL_F_STATIC_NODES:  This flag specifies that the nodemask passed by
++    the user should not be remapped if the set of nodes allowed by the
++    task's cpuset changes after the memory policy has been defined.
++
++	Without this flag, anytime a mempolicy is rebound because of a
++	change in the set of allowed nodes, the node (Preferred) or
++	nodemask (Bind, Interleave) is remapped to the new set of
++	allowed nodes.  This may result in nodes being used that were
++	previously undesired.
++
++	With this flag, if the user-specified nodes overlap with the
++	nodes allowed by the task's cpuset, then the memory policy is
++	applied to their intersection.  If the two sets of nodes do not
++	overlap, the Default policy is used.
++
++	For example, consider a task that is attached to a cpuset with
++	mems 1-3 that sets an Interleave policy over the same set.  If
++	the cpuset's mems change to 3-5, without this flag, the allocations
++	will now be interleaved over nodes 3, 4, and 5.  With this flag,
++	however, since only node 3 is allowed from the user's nodemask, the
++	pages will only be allocated from node 3.  If no nodes from the
++	user's nodemask are now allowed, the Default behavior is used.
++
++	MPOL_F_STATIC_NODES cannot be combined with the
++	MPOL_F_RELATIVE_NODES flag.  It also cannot be used for
++	MPOL_PREFERRED policies that were created with an empty nodemask
++	(local allocation).
++
++    MPOL_F_RELATIVE_NODES:  This flag specifies that the nodemask passed
++    by the user should be mapped relative to the  set of nodes allowed by
++    the task's cpuset.  The kernel stores the user-passed nodemask, and
++    if the allowed nodes changes, then that original nodemask will be
++    remapped relative to the new set of allowed nodes.
++
++	Without this flag (and without MPOL_F_STATIC_NODES), anytime a
++	mempolicy is rebound because of a change in the set of allowed
++	nodes, the node (Preferred) or nodemask (Bind, Interleave) is
++	remapped to the new set of allowed nodes.  That remap may not
++	preserve the relative nature of the user's passed nodemask to its
++	set of allowed nodes upon successive rebinds: a nodemask of
++	1,3,5 may be remapped to 7-9 and then to 1-3 if the set of
++	allowed nodes is restored to its original state.
++
++	With this flag, the remap is done so that the node numbers from
++	the user's passed nodemask are relative to the set of allowed
++	nodes.  In other words, if nodes 0, 2, and 4 are set in the user's
++	nodemask, the policy will be effected over the first (and in the
++	Bind or Interleave case, the third and fifth) nodes in the set of
++	allowed nodes.  The nodemask passed by the user represents nodes
++	relative to task or VMA's set of allowed nodes.
++
++	If the user's nodemask includes nodes that are outside the range
++	of the new set of allowed nodes (for example, node 5 is set in
++	the user's nodemask when the set of allowed nodes is only 0-3),
++	then the remap wraps around to the beginning of the nodemask and,
++	if not already set, sets the node in the mempolicy nodemask.
++
++	For example, consider a task that is attached to a cpuset with
++	mems 2-5 that sets an Interleave policy over the same set with
++	MPOL_F_RELATIVE_NODES.  If the cpuset's mems change to 3-7, the
++	interleave now occurs over nodes 3,5-6.  If the cpuset's mems
++	then change to 0,2-3,5, then the interleave occurs over nodes
++	0,3,5.
++
++	Thanks to the consistent remapping, applications preparing
++	nodemasks to specify memory policies using this flag should
++	disregard their current, actual cpuset imposed memory placement
++	and prepare the nodemask as if they were always located on
++	memory nodes 0 to N-1, where N is the number of memory nodes the
++	policy is intended to manage.  Let the kernel then remap to the
++	set of memory nodes allowed by the task's cpuset, as that may
++	change over time.
++
++	MPOL_F_RELATIVE_NODES cannot be combined with the
++	MPOL_F_STATIC_NODES flag.  It also cannot be used for
++	MPOL_PREFERRED policies that were created with an empty nodemask
++	(local allocation).
