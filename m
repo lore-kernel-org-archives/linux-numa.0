@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 10/11] numa - Automatic-migration - per proc automigrate kick control
-Date: Thu, 11 Nov 2010 15:02:23 -0500
-Message-ID: <20101111200223.12641.18102.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 11/11] numa - Automatic-migration - add statistics
+Date: Thu, 11 Nov 2010 15:02:31 -0500
+Message-ID: <20101111200231.12641.50254.sendpatchset@zaphod.localdomain>
 References: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
@@ -13,147 +13,107 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-AutoPage Migration - add /proc/<tgid>/migrate
+AutoPage Migration -  add  vmstats
 
-Add a "migrate" control file to per process /proc subdir to allow
-external trigger of task auto [==self] migration.  When lazy
-auto-migration is enabled, this effectively resets all unmappable
-pages so that the next touch will cause a migrate on fault, if
-the page is remote from the faulting task.  This allows one to
-"poke" a task externally to force "re-affinitization on next
-touch" independent of inter-node migration.
+Add vmstats for auto-migration:
 
-On read, show current value of task's "migrate_pending".  Nearly
-useless, but I wanted to avoid a "write-only" file.
++ automig_tasks_migrated - number of times we scan a task's
+  address space to unmap pages controlled by local allocation
+  policy.
++ automig_pgs_scanned - the total number of pages scanned
+  [by check_range()] for automigration.
++ automig_pgs_selected - the total number of pages selected
+  [by migrate_page_add()] for auto-migration.
++ automig_pgs_failed - the number of [selected] pages that
+  we were not able to unmap/migrate.
 
-On write, if value is non-zero, set migrate_pending to 1 and set
-'NOTIFY_RESUME thread info flag to cause task to handle the pending
-migration.  If value is zero, clear the migrate_pending--also not very
-useful, but falls out of the code.  Don't bother to reset the thread
-info flag when clearing migrate_pending -- just being lazy.  It's a
-no-op in this case as far as auto-migration, but might have been set
-by something else.
+We can compute the number of pages successfully unmapped or
+migrated from the last two stats above.
 
-Signed-off-by:  Lee Schermerhorn <lee.schermerhorn@hp.com>
+Also, see the migrate-on-fault vmstats for information on
+subsequent lazy page migrations.
 
- fs/proc/base.c     |    6 ++++
- fs/proc/internal.h |    2 +
- fs/proc/task_mmu.c |   70 +++++++++++++++++++++++++++++++++++++++++++++++++++++
- 3 files changed, 78 insertions(+)
+Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
-Index: linux-2.6.36-mmotm-101103-1217/fs/proc/base.c
+ include/linux/vmstat.h |    4 ++++
+ mm/mempolicy.c         |   12 +++++++++++-
+ mm/vmstat.c            |    6 ++++++
+ 3 files changed, 21 insertions(+), 1 deletion(-)
+
+Index: linux-2.6.36-mmotm-101103-1217/include/linux/vmstat.h
 ===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/base.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/proc/base.c
-@@ -2743,6 +2743,9 @@ static const struct pid_entry tgid_base_
- 	REG("maps",       S_IRUGO, proc_maps_operations),
- #ifdef CONFIG_NUMA
- 	REG("numa_maps",  S_IRUGO, proc_numa_maps_operations),
-+#ifdef CONFIG_AUTO_MIGRATION
-+	REG("migrate",    S_IRUGO|S_IWUSR, proc_migrate_operations),
-+#endif
+--- linux-2.6.36-mmotm-101103-1217.orig/include/linux/vmstat.h
++++ linux-2.6.36-mmotm-101103-1217/include/linux/vmstat.h
+@@ -61,6 +61,10 @@ enum vm_event_item { PGPGIN, PGPGOUT, PS
+ #ifdef CONFIG_MIGRATE_ON_FAULT
+ 		PGLOCCHECK, PGMISPLACED, PGMIGRATED,
  #endif
- 	REG("mem",        S_IRUSR|S_IWUSR, proc_mem_operations),
- 	LNK("cwd",        proc_cwd_link),
-@@ -3080,6 +3083,9 @@ static const struct pid_entry tid_base_s
- 	REG("maps",      S_IRUGO, proc_maps_operations),
- #ifdef CONFIG_NUMA
- 	REG("numa_maps", S_IRUGO, proc_numa_maps_operations),
 +#ifdef CONFIG_AUTO_MIGRATION
-+	REG("migrate",   S_IRUGO|S_IWUSR, proc_migrate_operations),
++		AUTOMIG_TASKS_MIGRATED,
++		AUTOMIG_PGSCANNED, AUTOMIG_PGSELECTED, AUTOMIG_PGFAILED,
 +#endif
- #endif
- 	REG("mem",       S_IRUSR|S_IWUSR, proc_mem_operations),
- 	LNK("cwd",       proc_cwd_link),
-Index: linux-2.6.36-mmotm-101103-1217/fs/proc/internal.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/internal.h
-+++ linux-2.6.36-mmotm-101103-1217/fs/proc/internal.h
-@@ -59,6 +59,8 @@ extern const struct file_operations proc
- extern const struct file_operations proc_clear_refs_operations;
- extern const struct file_operations proc_pagemap_operations;
- extern const struct file_operations proc_net_operations;
-+extern const struct file_operations proc_migrate_operations;
-+
- extern const struct inode_operations proc_net_inode_operations;
- 
- void proc_init_inodecache(void);
-Index: linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/fs/proc/task_mmu.c
-+++ linux-2.6.36-mmotm-101103-1217/fs/proc/task_mmu.c
-@@ -1016,4 +1016,74 @@ const struct file_operations proc_numa_m
- 	.llseek		= seq_lseek,
- 	.release	= seq_release_private,
+ 		NR_VM_EVENT_ITEMS
  };
-+
+ 
+Index: linux-2.6.36-mmotm-101103-1217/mm/vmstat.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/vmstat.c
++++ linux-2.6.36-mmotm-101103-1217/mm/vmstat.c
+@@ -869,6 +869,12 @@ static const char * const vmstat_text[]
+ 	"pgmisplaced",
+ 	"pgmigrated",
+ #endif
 +#ifdef CONFIG_AUTO_MIGRATION
-+/*
-+ * read/write task's "migrate_pending" flag.
-+ * on write, set TIF_NOTIFY_RESUME thread info flag so that task
-+ * will handle "migrate_pending" on next return to user space --
-+ * no later than next clock tick.
-+ */
-+static ssize_t proc_migrate_read(struct file *file, char __user *buf,
-+				  size_t count, loff_t *ppos)
-+{
-+	struct task_struct *task;
-+	char buffer[PROC_NUMBUF];
-+	size_t len;
-+	int migpend;
-+	loff_t __ppos = *ppos;
-+
-+	task = get_proc_task(file->f_dentry->d_inode);
-+	if (!task)
-+		return -ESRCH;
-+	migpend = task->migrate_pending;
-+	put_task_struct(task);
-+
-+	len = snprintf(buffer, sizeof(buffer), "%i\n", migpend);
-+	if (__ppos >= len)
-+		return 0;
-+	if (count > len-__ppos)
-+		count = len-__ppos;
-+	if (copy_to_user(buf, buffer + __ppos, count))
-+		return -EFAULT;
-+	*ppos = __ppos + count;
-+	return count;
-+}
-+
-+static ssize_t proc_migrate_write(struct file *file, const char __user *buf,
-+				   size_t count, loff_t *ppos)
-+{
-+	struct task_struct *task;
-+	char buffer[PROC_NUMBUF], *end;
-+	int migpend;
-+
-+	if (!capable(CAP_SYS_RESOURCE))
-+		return -EPERM;
-+	memset(buffer, 0, sizeof(buffer));
-+	if (count > sizeof(buffer) - 1)
-+		count = sizeof(buffer) - 1;
-+	if (copy_from_user(buffer, buf, count))
-+		return -EFAULT;
-+	migpend = simple_strtol(buffer, &end, 0);
-+	if (*end == '\n')
-+		end++;
-+	if (end - buffer == 0)
-+		return -EIO;
-+
-+	task = get_proc_task(file->f_dentry->d_inode);
-+	if (!task)
-+		return -ESRCH;
-+	task->migrate_pending = !!migpend;
-+	if (migpend)
-+		set_tsk_thread_flag(task, TIF_NOTIFY_RESUME);
-+	put_task_struct(task);
-+
-+	return end - buffer;
-+}
-+
-+const struct file_operations proc_migrate_operations = {
-+	.read 		= proc_migrate_read,
-+	.write		= proc_migrate_write,
-+};
++	"automig_tasks_migrated",
++	"automig_pgs_scanned",
++	"automig_pgs_selected",
++	"automig_pgs_failed",
 +#endif
  #endif
+ };
+ 
+Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
++++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
+@@ -1050,6 +1050,9 @@ static long do_get_mempolicy(int *policy
+ static void migrate_page_add(struct page *page, struct list_head *pagelist,
+ 				unsigned long flags)
+ {
++	if (is_auto_migration(flags))
++		count_vm_event(AUTOMIG_PGSCANNED);
++
+ 	/*
+ 	 * Avoid migrating a file backed page in a private mapping, or
+ 	 * a page that is shared with > 'migrate_max_mapcount' others
+@@ -1062,6 +1065,8 @@ static void migrate_page_add(struct page
+ 			list_add_tail(&page->lru, pagelist);
+ 			inc_zone_page_state(page, NR_ISOLATED_ANON +
+ 					    page_is_file_cache(page));
++			if (is_auto_migration(flags))
++				count_vm_event(AUTOMIG_PGSELECTED);
+ 		}
+ 	}
+ }
+@@ -1096,8 +1101,12 @@ static int migrate_to_node(struct mm_str
+ 			err = migrate_pages_unmap_only(&pagelist);
+ 		else
+ 			err = migrate_pages(&pagelist, new_node_page, dest, 0);
+-		if (err)
++		if (err) {
+ 			putback_lru_pages(&pagelist);
++
++			if (is_auto_migration(flags))
++				count_vm_events(AUTOMIG_PGFAILED, err);
++		}
+ 	}
+ 
+ 	return err;
+@@ -1262,6 +1271,7 @@ void auto_migrate_task_memory(void)
+ 	 * we're returning to user space, so mm must be non-NULL
+ 	 */
+ 	BUG_ON(!mm);
++	count_vm_event(AUTOMIG_TASKS_MIGRATED);
+ 
+ 	if (auto_migrate_lazy(current))
+ 		set_lazy_migration(flags);
