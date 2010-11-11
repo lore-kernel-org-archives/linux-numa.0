@@ -1,7 +1,7 @@
 From: Lee Schermerhorn <lee.schermerhorn@hp.com>
-Subject: [PATCH/RFC 8/11] numa - Automatic-migration - per cpuset max mapcount control
-Date: Thu, 11 Nov 2010 15:02:07 -0500
-Message-ID: <20101111200207.12641.11295.sendpatchset@zaphod.localdomain>
+Subject: [PATCH/RFC 9/11] numa - Automatic-migration - hook to migrate on fault
+Date: Thu, 11 Nov 2010 15:02:15 -0500
+Message-ID: <20101111200215.12641.12104.sendpatchset@zaphod.localdomain>
 References: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
@@ -13,202 +13,200 @@ Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 Cc: akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-AutoPage Migration - add max mapcount migration threshold
+AutoPage Migration - hook automigration to migrate-on-fault
 
-This patch adds an additional per cpuset migration control that
-allows one to vary the page mapcount threshold above which pages
-will not be migrated by MPOL_MF_MOVE.  The default value is 1,
-which yields the same behavior as before this patch.
+Add a per cpuset control--auto_migrate_lazy--to use migrate-on-fault
+for auto-migration, if configured.
 
-This is useful because anon pages can be shared between ancestors
-and descendants until sharing is broken by a write.  We want to
-be able to unmap these pages for lazy, automigration so that the
-next touch will migrate the page local to the task that touches
-it.  However, we still want a threshold above which we don't
-attempt to migrate the page because unmap is very expensive when
-a page has a large mapcount.
+Modify migrate_to_node() to just unmap the eligible pages
+via migrate_pages_unmap_only() when MPOL_MF_LAZY flag is set.
 
-We add the threshold to the task structure so that we can fetch
-it using a static inline function that is redefined as to return
-the default value of 1 when AUTO_MIGRATION is not configured.
-The max mapcount is accessed for each page proposed for migration
-and we don't want to call a cpuset function and take an
-rcu_lock/unlock round trip for each page.
+Set auto_migrate_lazy by default in the top cpuset.  Lazy
+automigration is preferred.  Why?  Think of the effect of
+direct, auto-migration on a multithreaded process.  [Perhaps
+I should change this flag to 'auto_migrate_direct' and default
+that to disabled?]
 
-Note:  This threshold could be configured under MIGRATE_ON_FAULT
-instead of AUTO_MIGRATION or independently of either, as it is
-useful for mbind() with MPOL_MF_MOVE as well.
+This patch depends on the "migrate-on-fault" patch series that
+defines the MPOL_MF_LAZY flag and the migrate_pages_unmap_only()
+function.
 
 Signed-off-by: Lee Schermerhorn <lee.schermerhorn@hp.com>
 
- include/linux/auto-migrate.h |    4 ++++
- include/linux/sched.h        |    1 +
- kernel/cpuset.c              |   42 +++++++++++++++++++++++++++++++++++++++++-
- mm/mempolicy.c               |    8 +++++---
- 4 files changed, 51 insertions(+), 4 deletions(-)
+ include/linux/auto-migrate.h |   19 ++++++++++++++++++
+ kernel/cpuset.c              |   44 ++++++++++++++++++++++++++++++++++++++++++-
+ mm/mempolicy.c               |    8 ++++++-
+ 3 files changed, 69 insertions(+), 2 deletions(-)
 
+Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
+===================================================================
+--- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
++++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
+@@ -1092,7 +1092,10 @@ static int migrate_to_node(struct mm_str
+ 		return PTR_ERR(vma);
+ 
+ 	if (!list_empty(&pagelist)) {
+-		err = migrate_pages(&pagelist, new_node_page, dest, 0);
++		if (is_lazy_migration(flags))
++			err = migrate_pages_unmap_only(&pagelist);
++		else
++			err = migrate_pages(&pagelist, new_node_page, dest, 0);
+ 		if (err)
+ 			putback_lru_pages(&pagelist);
+ 	}
+@@ -1260,6 +1263,9 @@ void auto_migrate_task_memory(void)
+ 	 */
+ 	BUG_ON(!mm);
+ 
++	if (auto_migrate_lazy(current))
++		set_lazy_migration(flags);
++
+ 	/*
+ 	 * Pass destination node as source node plus 'INVERT flag:
+ 	 *    Migrate all pages NOT on destination node.
 Index: linux-2.6.36-mmotm-101103-1217/include/linux/auto-migrate.h
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/include/linux/auto-migrate.h
 +++ linux-2.6.36-mmotm-101103-1217/include/linux/auto-migrate.h
-@@ -77,6 +77,10 @@ static inline void check_migrate_pending
+@@ -81,6 +81,17 @@ static inline unsigned int migrate_max_m
+ {
+ 	return task->migrate_max_mapcount;
  }
- #endif /* SCHED_AUTO_MIGRATION */
- 
-+static inline unsigned int migrate_max_mapcount(struct task_struct *task)
-+{
-+	return task->migrate_max_mapcount;
-+}
++
++extern unsigned int auto_migrate_lazy(struct task_struct *);
++
++#ifdef MPOL_MF_LAZY
++#define is_lazy_migration(F) ((F) & MPOL_MF_LAZY)
++#define set_lazy_migration(F) (F) |= MPOL_MF_LAZY
++#else
++#define is_lazy_migration(F) (0)
++#define set_lazy_migration(F)
++#endif
++
  #else	/* !CONFIG_AUTO_MIGRATION */
  
  static inline int is_auto_migration(int flags)
+@@ -105,6 +116,14 @@ static inline int too_soon_for_internode
+ 	return 0;
+ }
+ 
++static inline unsigned int auto_migrate_lazy(struct task_struct *)
++{
++	return 0;
++}
++
++#define is_lazy_migration(F) (0)
++#define set_lazy_migration(F)
++
+ #endif	/* CONFIG_AUTO_MIGRATION */
+ 
+ #endif
 Index: linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
 ===================================================================
 --- linux-2.6.36-mmotm-101103-1217.orig/kernel/cpuset.c
 +++ linux-2.6.36-mmotm-101103-1217/kernel/cpuset.c
-@@ -101,6 +101,7 @@ struct cpuset {
- 	struct fmeter fmeter;		/* memory_pressure filter */
+@@ -140,6 +140,7 @@ typedef enum {
+  	CS_SHARED_FILE_POLICY,
+ 	CS_MIGRATE_ON_FAULT,
+ 	CS_AUTO_MIGRATE,
++	CS_LAZY_MIGRATE,
+ } cpuset_flagbits_t;
  
- 	unsigned long auto_migrate_interval;
-+	unsigned int migrate_max_mapcount;
- 
- 	/* partition number for rebuild_sched_domains() */
- 	int pn;
-@@ -200,6 +201,7 @@ static inline int is_auto_migrate(const
- static struct cpuset top_cpuset = {
- 	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE)),
- 	.auto_migrate_interval = AUTO_MIGRATE_INTERVAL_DFLT,
-+	.migrate_max_mapcount = 1,
- };
- 
- /*
-@@ -365,8 +367,11 @@ static void cpuset_update_task_cpuset_fl
- 	if (is_auto_migrate(cs)) {
- 		set_auto_migrate_enabled(tsk, 1);
- 		tsk->auto_migrate_interval = cs->auto_migrate_interval;
--	} else
-+		tsk->migrate_max_mapcount  = cs->migrate_max_mapcount;
-+	} else {
- 		set_auto_migrate_enabled(tsk, 0);
-+		tsk->migrate_max_mapcount  = 1;
-+	}
- 
+ /* convenient tests for these bits */
+@@ -198,8 +199,14 @@ static inline int is_auto_migrate(const
+ 	return test_bit(CS_AUTO_MIGRATE,  &cs->flags);
  }
  
-@@ -1553,6 +1558,23 @@ static int update_auto_migrate_interval(
- 	return 0;
- }
- 
-+/*
-+ * Call with manage_mutex held.
-+ */
-+static int update_migrate_max_mapcount(struct cpuset *cs, u64 val)
++static inline int is_auto_migrate_lazy(const struct cpuset *cs)
 +{
-+	unsigned int n = val;
-+
-+	if (n == cs->migrate_max_mapcount)
-+		return 0;
-+
-+	if (n < 1)
-+		cs->migrate_max_mapcount = 1;
-+	else
-+		cs->migrate_max_mapcount = n;
-+	return 0;
++	return test_bit(CS_LAZY_MIGRATE,  &cs->flags);
 +}
 +
- /* The various types of files and directories in a cpuset file system */
- 
- typedef enum {
-@@ -1573,6 +1595,7 @@ typedef enum {
- 	FILE_MIGRATE_ON_FAULT,
+ static struct cpuset top_cpuset = {
+-	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE)),
++	.flags = ((1 << CS_CPU_EXCLUSIVE) | (1 << CS_MEM_EXCLUSIVE) |
++		  (1 << CS_LAZY_MIGRATE)),
+ 	.auto_migrate_interval = AUTO_MIGRATE_INTERVAL_DFLT,
+ 	.migrate_max_mapcount = 1,
+ };
+@@ -1596,6 +1603,7 @@ typedef enum {
  	FILE_AUTO_MIGRATE,
  	FILE_AUTO_MIGRATE_INTERVAL,
-+	FILE_MIGRATE_MAX_MAPCOUNT,
+ 	FILE_MIGRATE_MAX_MAPCOUNT,
++	FILE_AUTO_MIGRATE_LAZY,
  } cpuset_filetype_t;
  
  static int cpuset_write_u64(struct cgroup *cgrp, struct cftype *cft, u64 val)
-@@ -1627,6 +1650,9 @@ static int cpuset_write_u64(struct cgrou
- 	case FILE_AUTO_MIGRATE_INTERVAL:
- 		retval = update_auto_migrate_interval(cs, val);
+@@ -1653,6 +1661,9 @@ static int cpuset_write_u64(struct cgrou
+ 	case FILE_MIGRATE_MAX_MAPCOUNT:
+ 		retval = update_migrate_max_mapcount(cs, val);
  		break;
-+	case FILE_MIGRATE_MAX_MAPCOUNT:
-+		retval = update_migrate_max_mapcount(cs, val);
++	case FILE_AUTO_MIGRATE_LAZY:
++		retval = update_flag(CS_LAZY_MIGRATE, cs, val);
 +		break;
  	default:
  		retval = -EINVAL;
  		break;
-@@ -1759,6 +1785,9 @@ static ssize_t cpuset_common_file_read(s
- 	case FILE_AUTO_MIGRATE_INTERVAL:
- 		s += sprintf(s, "%ld", cs->auto_migrate_interval / HZ);
- 		break;
-+	case FILE_MIGRATE_MAX_MAPCOUNT:
-+		s += sprintf(s, "%d", cs->migrate_max_mapcount);
-+		break;
+@@ -1831,6 +1842,8 @@ static u64 cpuset_read_u64(struct cgroup
+ 		return is_migrate_on_fault(cs);
+ 	case FILE_AUTO_MIGRATE:
+ 		return is_auto_migrate(cs);
++	case FILE_AUTO_MIGRATE_LAZY:
++		return is_auto_migrate_lazy(cs);
  	default:
- 		retval = -EINVAL;
- 		goto out;
-@@ -1954,6 +1983,13 @@ static struct cftype cft_auto_migrate_in
- 	.private = FILE_AUTO_MIGRATE_INTERVAL,
+ 		BUG();
+ 	}
+@@ -1990,6 +2003,13 @@ static struct cftype cft_migrate_max_map
+ 	.private = FILE_MIGRATE_MAX_MAPCOUNT,
  };
  
-+static struct cftype cft_migrate_max_mapcount = {
-+	.name = "migrate_max_mapcount",
-+	.read = cpuset_common_file_read,
++static struct cftype cft_auto_migrate_lazy = {
++	.name = "auto_migrate_lazy",
++	.read_u64 = cpuset_read_u64,
 +	.write_u64 = cpuset_write_u64,
-+	.private = FILE_MIGRATE_MAX_MAPCOUNT,
++	.private = FILE_AUTO_MIGRATE_LAZY,
 +};
 +
  static int cpuset_populate(struct cgroup_subsys *ss, struct cgroup *cont)
  {
  	int err;
-@@ -1980,6 +2016,9 @@ static int cpuset_populate(struct cgroup
- 	err = add_auto_migration_file(cont, ss, &cft_auto_migrate_interval);
+@@ -2019,6 +2039,9 @@ static int cpuset_populate(struct cgroup
+ 	err = add_auto_migration_file(cont, ss, &cft_migrate_max_mapcount);
  	if (err < 0)
  		return err;
-+	err = add_auto_migration_file(cont, ss, &cft_migrate_max_mapcount);
++	err = add_auto_migration_file(cont, ss, &cft_auto_migrate_lazy);
 +	if (err < 0)
 +		return err;
  	/* memory_pressure_enabled is in root cpuset only */
  	if (!cont->parent)
  		err = cgroup_add_file(cont, ss,
-@@ -2064,6 +2103,7 @@ static struct cgroup_subsys_state *cpuse
+@@ -2101,6 +2124,8 @@ static struct cgroup_subsys_state *cpuse
+ 		set_bit(CS_MIGRATE_ON_FAULT, &cs->flags);
+ 	if (is_auto_migrate(parent))
  		set_bit(CS_AUTO_MIGRATE, &cs->flags);
++	if (is_auto_migrate_lazy(parent))
++		set_bit(CS_LAZY_MIGRATE, &cs->flags);
  	set_bit(CS_SCHED_LOAD_BALANCE, &cs->flags);
  	cs->auto_migrate_interval = parent->auto_migrate_interval;
-+	cs->migrate_max_mapcount  = parent->migrate_max_mapcount;
- 	cpumask_clear(cs->cpus_allowed);
- 	nodes_clear(cs->mems_allowed);
- 	fmeter_init(&cs->fmeter);
-Index: linux-2.6.36-mmotm-101103-1217/include/linux/sched.h
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/include/linux/sched.h
-+++ linux-2.6.36-mmotm-101103-1217/include/linux/sched.h
-@@ -1464,6 +1464,7 @@ struct task_struct {
- #endif
- 	unsigned long next_migrate;	/* internode migration hysteresis */
- 	unsigned long auto_migrate_interval;	/* from cpuset */
-+	unsigned int migrate_max_mapcount;	/* for !MPOL_MF_MOVE_ALL */
- #endif
- 	atomic_t fs_excl;	/* holding fs exclusive resources */
- 	struct rcu_head rcu;
-Index: linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-===================================================================
---- linux-2.6.36-mmotm-101103-1217.orig/mm/mempolicy.c
-+++ linux-2.6.36-mmotm-101103-1217/mm/mempolicy.c
-@@ -1051,11 +1051,13 @@ static void migrate_page_add(struct page
- 				unsigned long flags)
- {
- 	/*
--	 * Avoid migrating a file backed page in a private mapping or
--	 * a page that is shared with others.
-+	 * Avoid migrating a file backed page in a private mapping, or
-+	 * a page that is shared with > 'migrate_max_mapcount' others
-+	 * unless MPOL_MF_MOVE_ALL specified.
- 	 */
- 	if ((!(flags & MPOL_MF_MOVE_ANON_ONLY) || PageAnon(page)) &&
--		((flags & MPOL_MF_MOVE_ALL) || page_mapcount(page) == 1)) {
-+		((flags & MPOL_MF_MOVE_ALL) ||
-+			page_mapcount(page) <= migrate_max_mapcount(current))) {
- 		if (!isolate_lru_page(page)) {
- 			list_add_tail(&page->lru, pagelist);
- 			inc_zone_page_state(page, NR_ISOLATED_ANON +
+ 	cs->migrate_max_mapcount  = parent->migrate_max_mapcount;
+@@ -2874,3 +2899,20 @@ void cpuset_task_status_allowed(struct s
+ 	seq_nodemask_list(m, &task->mems_allowed);
+ 	seq_printf(m, "\n");
+ }
++
++#ifdef CONFIG_AUTO_MIGRATION
++unsigned int auto_migrate_lazy(struct task_struct *task)
++{
++	unsigned int lazy;
++
++	if (task_cs(current) == &top_cpuset) {
++		/* Don't need rcu for top_cpuset.  It's never freed. */
++		lazy = is_auto_migrate_lazy(&top_cpuset);
++	} else {
++		rcu_read_lock();
++		lazy = is_auto_migrate_lazy(task_cs(current));
++		rcu_read_unlock();
++	}
++	return lazy;
++}
++#endif
