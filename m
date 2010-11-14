@@ -1,77 +1,83 @@
 From: KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>
-Subject: Re: [PATCH/RFC 0/8] numa - Migrate-on-Fault
-Date: Sun, 14 Nov 2010 15:37:30 +0900 (JST)
-Message-ID: <20101114152440.E02E.A69D9226@jp.fujitsu.com>
-References: <20101111194450.12535.12611.sendpatchset@zaphod.localdomain>
+Subject: Re: [PATCH/RFC 0/11] numa - Automatic-migration
+Date: Sun, 14 Nov 2010 15:42:59 +0900 (JST)
+Message-ID: <20101114153901.E031.A69D9226@jp.fujitsu.com>
+References: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20101111194450.12535.12611.sendpatchset@zaphod.localdomain>
+In-Reply-To: <20101111200103.12641.80303.sendpatchset@zaphod.localdomain>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 To: Lee Schermerhorn <lee.schermerhorn@hp.com>
 Cc: kosaki.motohiro@jp.fujitsu.com, linux-numa@vger.kernel.org, akpm@linux-foundation.org, Mel Gorman <mel@csn.ul.ie>, cl@linux-foundation.org, Nick Piggin <npiggin@kernel.dk>, Hugh Dickins <hughd@google.com>, andi@firstfloor.org, David Rientjes <rientjes@google.com>, Avi Kivity <avi@redhat.com>, Andrea Arcangeli <aarcange@redhat.com>
 
-> This series of patches implements page migration in the fault path.
+> This series of patches hooks up linux page migration to the task load
+> balancing mechanism.  The effect is such that, when load balancing moves
+> a task to a cpu on a different node from where the task last executed,
+> the task is notified of this change using a variant of the mechanism used
+> to notify a task of pending signals.  When the task returns to user state,
+> it attempts to migrate, to the new node, any pages not already on that
+> node in those of the task's vm areas under control of default policy.
 > 
-> !!! N.B., Need to consider iteraction with KSM and Transparent Huge
-> !!! Pages.
+> By default, the task will use lazy migration to migrate "misplaced"
+> pages.  When notified of an inter-node migration, the task will
+> walk its address space, attempting to unmap [remove all ptes] any
+> anonymous pages in the tasks page table.  When the task subsequently
+> touchs any of these unmapped pages, it will include a swap page
+> fault.  The swap fault handler will either restore the pte if the
+> cached page's location matches it's mempolicy, otherwise the
+> "migrate-on-fault" mechanism will attempt to migrate the page to
+> the correct node.
 > 
-> The basic idea is that when a fault handler such as do_swap_page()
-> finds a cached page with zero mappings that is otherwise "stable"--
-> e.g., no I/O in progress--this is a good opportunity to check whether the
-> page resides on the node indicated by the mempolicy in the current context.
+> Lazy migration may be disabled by writing zero to the per cpuset
+> auto_migrate_lazy file.  In that case, automigration will use
+> direct, synchronous migration to pull all anonymous pages mapped
+> by the task to new node.
 > 
-> We only attempt to migrate when there are zero mappings because 1) we can
-> easily migrate the page--don't have to go through the effort of removing
-> all mappings and 2) default policy--a common case--can give different
-> answers from different tasks running on different nodes.  Checking the
-> policy when there are zero mappings effectively implements a "first touch"
-> placement policy.
+> 	Why lazy migration by default?  Think of the effect
+> 	of direct, synchronous migration, in this context,
+> 	on large multi-threaded programs.
 > 
-> Note that this mechanism could be used to migrate page cache pages that
-> were read in earlier, are no longer referenced, but are about to be
-> used by a new task on another node from where the page resides.  The
-> same mechanism can be used to pull anon pages along with a task when
-> the load balancer decides to move it to another node.  However, that
-> will require a bit more mechanism, and is the subject of another
-> patch series.
+> Automatic page migration is disabled by default, but can be enabled by
+> writing non-zero to the per cpuset auto_migrate_enable file.
+> Furthermore, to prevent thrashing, this series provides a second,
+> experimental per cpuset control, auto_migrate_interval.  The load
+> balancer will not move a task to a different node if it has move to a
+> new node in the last auto_migrate_interval seconds.  [User interface
+> is in seconds; internally it's in HZ.]  The idea is to give the task
+> time to ammortize the cost of the migration by giving it time to
+> benefit from local references to the page.  Some experimenting and
+> tuning will be necessary to determine the appropriate default value
+> for this parameter on various platforms.
 > 
-> The kernel's direct migration facility support most of the
-> mechanism that is required to implement this "migration on fault".
-> Some changes were needed to the migratepage op functions to behave
-> appropriately when called from the fault path.  Then we need to add
-> the function[s] to test the current page in the fault path for zero
-> mapping, no writebacks, misplacement, ...; and the
-> function[s] to acutally migrate the page contents to a newly
-> allocated page using the [modified] migratepage address space
-> operations of the direct migration mechanism.
+> An additional per cpuset control -- migrate_max_mapcount -- adjusts
+> the threshold page mapcount at which non-privileged users can migrate
+> shared pages.  This control allows experimentation with more aggressive
+> auto-migration.
 > 
-> This series used to include patches to migrate cached file pages and
-> shmem pages.  Testing with, e.g., kernel builds, showed a great deal
-> of thrashing of page cache pages, so those patches have been removed.
-> I think page replication would be a better approach for shared,
-> read-only pages.  Nick Piggin created such a patch quite a while back
-> and I had integrated it with automigration series.  Those patches have
-> since gone stale.
+> Why "per cpuset controls"?  Originally, cpusets was the only convenient
+> "soft partitioning" or "task grouping" mechanism available.  Now that
+> "containers" or "control groups" are available, one might consider
+> a "NUMA behavior" control group, orthogonal to cpusets, to control this
+> sort behavior.  However, because cpusets are closely tied to NUMA resource
+> partitioning and locality management, it still seems like a good place to
+> contain the migration and mempolicy behavior controls.
+> 
+> Finally, the series adds a per process control file -- /proc/<pid>/migrate.
+> Writing to this file causes the task to simulate an internode migration
+> by walking its address space and unmapping anonymous pages so that they
+> will be checked for [mis]placement on next touch; or by directly migrating
+> them if lazy migration is disabled for the task's cpuset.  This can be
+> used to test the automigration facility or to force a task to reestablish
+> it's anonymous page NUMA footprint at any time.
 
-Nice!
+If my remember is correct, you presented this feature anywhere conference and
+you have presentation slide, right?
+If so, can you please tell me the URL of the presentation. I'd like to 
+understand the background of the patch.
 
-This is very useful for HPC area and Solaris already has similar feature.
-(madvise(MADV_ACCESS_LWP)). I believe it is useful even though it has not been
-integrated KSM and THP.
-
-Side note: Another similar trial is here.
-	http://lwn.net/Articles/332754/
-
-And I can easily found some background theory paper by quck googling.
-	http://www.compunity.org/events/pastevents/ewomp2004/loef_holmgren_pap_ew04.pdf
-
-
-Lee, can you please update Documentaion/? espesially MPOL_MF_LAZY and MPOL_MF_NOOP
-need to be, I think.
-
-
+Thanks.
 
 
