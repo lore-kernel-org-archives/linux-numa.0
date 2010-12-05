@@ -1,30 +1,30 @@
-From: Christos Margiolas <chrmargiolas@googlemail.com>
-Subject: migrate already accessed memory allocations.
-Date: Mon, 6 Dec 2010 00:37:32 +0100
-Message-ID: <AANLkTinc3rAPFGWbutcYCi667z+gg47X01yKKDZWJfqT@mail.gmail.com>
+From: Andi Kleen <andi@firstfloor.org>
+Subject: Re: migrate already accessed memory allocations.
+Date: Mon, 6 Dec 2010 00:51:37 +0100
+Message-ID: <20101205235137.GF7668@basil.fritz.box>
+References: <AANLkTinc3rAPFGWbutcYCi667z+gg47X01yKKDZWJfqT@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=googlemail.com; s=gamma;
-        h=domainkey-signature:mime-version:received:received:date:message-id
-         :subject:from:to:content-type;
-        bh=eJVNXBxQef7CV3k8ekXXUFN7THU0shqtDB3gfJXdd7E=;
-        b=AkPY8kSEB5I+WKUjFXIkD6zlxkWl9VXT9jqohnXMBQ2J7oj37gKjgC/5XVwVNwgS/3
-         8axmQ3SGjxs0XwZMJ/+nIVMPjXCEmOCW8I8l5fmSgdWzh58c+TaGulkQOP/OMRPPwiXe
-         I/ND8mDIynyIFQ71onQvZeJvpWN2Um1f+MG54=
+Content-Disposition: inline
+In-Reply-To: <AANLkTinc3rAPFGWbutcYCi667z+gg47X01yKKDZWJfqT@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: Christos Margiolas <chrmargiolas@googlemail.com>
+Cc: linux-numa@vger.kernel.org
 
-Hello,
+On Mon, Dec 06, 2010 at 12:37:32AM +0100, Christos Margiolas wrote:
+> Hello,
+> 
+> How can I move already allocated and accessed memory to a different
+> node? I know how to do it, if the memory pages are not faulted, but in
+> my code I want to transfer enough megabytes of data to an other node
+> for processing them locally.
 
-How can I move already allocated and accessed memory to a different
-node? I know how to do it, if the memory pages are not faulted, but in
-my code I want to transfer enough megabytes of data to an other node
-for processing them locally.
+With migrate_pages()
 
+-Andi
 
-Thanks
-Christos
+-- 
+ak@linux.intel.com -- Speaking for myself only.
