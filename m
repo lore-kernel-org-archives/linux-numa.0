@@ -1,26 +1,35 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: migrate already accessed memory allocations.
-Date: Mon, 6 Dec 2010 09:48:20 +0100
-Message-ID: <20101206084819.GA22519@basil.fritz.box>
-References: <AANLkTinc3rAPFGWbutcYCi667z+gg47X01yKKDZWJfqT@mail.gmail.com>
- <20101205235137.GF7668@basil.fritz.box>
- <AANLkTinGM6ygh2qqNGVyOyFfAA1HBzDhsirt-Mw2vapb@mail.gmail.com>
-Mime-Version: 1.0
+From: Cliff Wickman <cpw@sgi.com>
+Subject: release of numactl/libnuma 2.0.6
+Date: Wed, 29 Dec 2010 07:45:37 -0600
+Message-ID: <E1PXwLR-0005h8-H9@eag09.americas.sgi.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <AANLkTinGM6ygh2qqNGVyOyFfAA1HBzDhsirt-Mw2vapb@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Christos Margiolas <chrmargiolas@googlemail.com>
-Cc: Andi Kleen <andi@firstfloor.org>, linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-On Mon, Dec 06, 2010 at 01:42:06AM +0100, Christos Margiolas wrote:
-> This is actually for migrating all the allocations of a node. If I
-> want to migrate only some pages and not all?
-> This is actually my problem.
 
-That's move_pages() in tree, or some out of tree alternatives.
+Hi members of linux-numa,
 
--Andi
+I've released our current numactl/libnuma as version 2.0.6.
+The 2.0.5 release was last July.
+
+Since then:
+2.0.6-rc1
+- Correct numa_max_node() use of broken numa_num_configured_nodes() (Tim Pepper)
+- Use numa_max_node() not numa_num_configured_nodes() (Tim Pepper)
+- Fix numa_num_configured_nodes() to match man page description (Tim Pepper)
+- Clarify comment for numa_all_nodes_ptr extern (Tim Pepper)
+- numactl --hardware should handle sparse node numbering (Tim Pepper)
+- Maintain compatibility with 2.0.3 numa_num_thread...()'s (Cliff W.)
+2.0.6-rc2
+- numa_num_task_cpus()/..nodes() to return actual counts (Cliff W.)
+2.0.6-rc3
+- Fix numa_get_run_node_mask() to return a cpuset-aware node mask (Cliff W.)
+- Add a better warning to numa_node_to_cpus()
+2.0.6-rc4
+- Fix numa_get_mems_allowed() to use MPOL_F_MEMS_ALLOWED (Michael Spiegel)
+
+-Cliff
