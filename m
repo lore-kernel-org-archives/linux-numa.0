@@ -1,40 +1,43 @@
-From: Andi Kleen <andi@firstfloor.org>
+From: Alfredo Buttari <alfredo.buttari@enseeiht.fr>
 Subject: Re: about the meaning of numactl -i
-Date: Thu, 14 Apr 2011 19:29:22 +0200
-Message-ID: <20110414172922.GI16484@one.firstfloor.org>
+Date: Fri, 15 Apr 2011 08:39:30 +0200
+Message-ID: <BANLkTim=yPnXZTckjf61wpGQw-nf1RHTgg@mail.gmail.com>
 References: <BANLkTikq-_Hhr+TAVD7Z34nAiXHHY6SSrA@mail.gmail.com>
+	<20110414172922.GI16484@one.firstfloor.org>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <BANLkTikq-_Hhr+TAVD7Z34nAiXHHY6SSrA@mail.gmail.com>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=domainkey-signature:mime-version:sender:in-reply-to:references:date
+         :x-google-sender-auth:message-id:subject:from:to:cc:content-type;
+        bh=Rc94/QKp3l6IuKQwm3QWQTTmoRjci1RQBAZUDCANrL4=;
+        b=LFgfwDbcsQCyaqSbUz5h07QCIrWvRO66mPymdaqOv/36OtS11idaJFP5SLXcoG1Wyo
+         9qaaAMGG/eikmXYVYLjXKNuPs15n8MIP4vQUC1ZQmwmiKc4jE9aqQ4y2CR66WJvQQAQk
+         TFJINQ4zdQyukWAdWE3L8aVo+Q63Zgm9telqo=
+In-Reply-To: <20110414172922.GI16484@one.firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Alfredo Buttari <alfredo.buttari@enseeiht.fr>
+To: Andi Kleen <andi@firstfloor.org>
 Cc: linux-numa@vger.kernel.org
 
-On Thu, Apr 14, 2011 at 03:40:58PM +0200, Alfredo Buttari wrote:
-> Hi all,
-> I have a simple question regarding the functioning of the numactl
-> command with the -i flag.
-> 
-> Does it mean that, if I have, e.g., multiple allocations in my
-> executable then these allocations are interleaved on the numa nodes in
-> a round-robin fashion?
-> 
-> or does it mean that if I have, e.g., a single big allocation in my
-> executable the corresponding memory area will be split into multiple,
-> non-contiguous regions which are then interleaved on the numa nodes in
-> rr fashion?
-> 
-> or both of the above?
+Andi,
 
-It depends on whether you apply it to a process or to a shm mapping.
-For a process it would the first, for a shm mapping the later.
-Also for a process this happens in first touch fault-order.
+On Thu, Apr 14, 2011 at 7:29 PM, Andi Kleen <andi@firstfloor.org> wrote:
+> Also for a process this happens in first touch fault-order.
 
--Andi
+
+does this mean that memory is allocated in rr fashion but the actual
+node is only chosen at the moment where the memory is touched for the
+first time?
+
+best regards
+
 
 -- 
-ak@linux.intel.com -- Speaking for myself only.
+-----------------------------------------
+Alfredo Buttari, PhD
+CNRS-IRIT
+2 rue Camichel, 31071 Toulouse, France
+http://buttari.perso.enseeiht.fr
