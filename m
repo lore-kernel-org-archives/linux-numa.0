@@ -1,38 +1,26 @@
-From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
-Subject: Re: about the meaning of numactl -i
-Date: Wed, 22 Jun 2011 09:26:06 -0400
-Message-ID: <1308749166.3306.17.camel@eb8530w.localdomain>
-References: <BANLkTikq-_Hhr+TAVD7Z34nAiXHHY6SSrA@mail.gmail.com>
+From: Andi Kleen <andi@firstfloor.org>
+Subject: Re: a question about the numa information on my machine
+Date: Wed, 22 Jun 2011 17:17:02 +0200
+Message-ID: <20110622151702.GC3263@one.firstfloor.org>
+References: <BANLkTik9Dxx5-9N1XD8fMA6gvkNpzidTtA@mail.gmail.com> <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <BANLkTikq-_Hhr+TAVD7Z34nAiXHHY6SSrA@mail.gmail.com>
+Content-Disposition: inline
+In-Reply-To: <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: Alfredo Buttari <alfredo.buttari@enseeiht.fr>
+Content-Type: text/plain; charset="iso-8859-1"
+To: Chia-Hung Lin <ch1028.lin@gmail.com>
 Cc: linux-numa@vger.kernel.org
 
-On Thu, 2011-04-14 at 15:40 +0200, Alfredo Buttari wrote:
-> Hi all,
-> I have a simple question regarding the functioning of the numactl
-> command with the -i flag.
-> 
-> Does it mean that, if I have, e.g., multiple allocations in my
-> executable then these allocations are interleaved on the numa nodes in
-> a round-robin fashion?
-> 
-> or does it mean that if I have, e.g., a single big allocation in my
-> executable the corresponding memory area will be split into multiple,
-> non-contiguous regions which are then interleaved on the numa nodes in
-> rr fashion?
-> 
-> or both of the above?
+>=20
+> =A0 =A0Why there is only one node instead of two? Is there any thing =
+wrong
+> with=A0my machine?
 
-Alfredo:
+You have to disable "Node interleaving" (or similarly named) in the BIO=
+S
+to get NUMA support in the OS.
 
-Memory interleaving mode [-i] behaves like your first alternative.  See
-Documentation/vm/numa_memory_policy.txt in the kernel source tree or
-where ever your distro installs it.  [kernel-doc-*.rpm, linux-doc*.deb]
-
-Lee
+-Andi
