@@ -1,62 +1,65 @@
-From: Chia-Hung Lin <ch1028.lin@gmail.com>
-Subject: a question about the numa information on my machine
-Date: Wed, 22 Jun 2011 14:13:13 +0800
-Message-ID: <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
+From: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+Subject: Re: a question about the numa information on my machine
+Date: Wed, 22 Jun 2011 09:13:51 -0400
+Message-ID: <1308748431.3306.13.camel@eb8530w.localdomain>
 References: <BANLkTik9Dxx5-9N1XD8fMA6gvkNpzidTtA@mail.gmail.com>
+	 <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: QUOTED-PRINTABLE
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=gamma;
-        h=domainkey-signature:mime-version:in-reply-to:references:date
-         :message-id:subject:from:to:content-type:content-transfer-encoding;
-        bh=BxHoZZ6LFuT9Ycccqq4gxpkItNIz/WlNiJ5iRVsP45A=;
-        b=tW1dD1y0zQJafSeIOaLMoLrr4KHWFAsJ/MUb0VZVi6H9afY289yLdP6Y8NS9oblH2H
-         GJ37UOhRaXcVRdmMskXskaeYfKVT3E5pKRQMXI+VVmoXhSOFSbCJIBUebdpo79jzf3ei
-         bP2ENgVaCtQkyug1WTuwNJJtLF5G+erGMw3lk=
-In-Reply-To: <BANLkTik9Dxx5-9N1XD8fMA6gvkNpzidTtA@mail.gmail.com>
+In-Reply-To: <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="iso-8859-1"
-To: linux-numa@vger.kernel.org
+Content-Type: text/plain; charset="us-ascii"
+To: Chia-Hung Lin <ch1028.lin@gmail.com>
+Cc: linux-numa@vger.kernel.org
 
-Hi,
+On Wed, 2011-06-22 at 14:13 +0800, Chia-Hung Lin wrote:
+> Hi,
+> 
+>    I don't know if this post is appropriately for this board. (If not,
+> which forum should I post to?)
+> 
+>    I am wondering if my machine is configured right.
+>    My machine equipped with two Intel Xeon  E5640 CPUs (each has 4 cores).
+>    The red hat version is Red Hat Enterprise 5.5 and linux kernel is
+> 2.6.18-194.el5
+>    My question is when I check /sys/devices/system/node, there is only
+> one node0 directory.
+>    The information displayed by "numactl --show" is
+> policy: default
+> preferred node: current
+> physcpubind: 0 1 2 3 4 5 6 7
+> cpubind: 0
+> nodebind: 0
+> membind: 0
+> 
+>    Why there is only one node instead of two? Is there any thing wrong
+> with my machine?
+>    Also, I found a message in dmesg :
+> No NUMA configuration found
+> Faking a node at 0000000000000000-0000000318000000
+> 
+>    What should be a NUMA configuration look like?
+>    Another thing I think strange is the BIOS setting. Its default is SMP.
 
-   I don't know if this post is appropriately for this board. (If not,
-which forum should I post to?)
+David:  in SMP mode, the bios will interleave/stripe the memory of the 2
+sockets [assuming you have memory on both sockets?] into a single "node"
+and will [I think] omit the ACPI numa topology table [SRAT].  This is
+consistent with the "No NUMA configuration found" message you're seeing.
 
-=A0  I am wondering if my machine is configured right.
-=A0 =A0My machine equipped with two Intel Xeon =A0E5640 CPUs (each has =
-4 cores).
-=A0 =A0The red hat version is Red Hat Enterprise 5.5 and linux kernel i=
-s
-2.6.18-194.el5
-=A0 =A0My question is when I check /sys/devices/system/node, there is o=
-nly
-one=A0node0 directory.
-=A0 =A0The information displayed by "numactl --show" is
-policy: default
-preferred node: current
-physcpubind: 0 1 2 3 4 5 6 7
-cpubind: 0
-nodebind: 0
-membind: 0
+>    When I try to change it to NUMA, I can only see one CPU after re-booting.
+>    Is it normal? (the machine model is Dell T5500)
 
-=A0 =A0Why there is only one node instead of two? Is there any thing wr=
-ong
-with=A0my machine?
-=A0 =A0Also, I found a message in dmesg :
-No NUMA configuration found
-=46aking a node at 0000000000000000-0000000318000000
+Don't know about that.  Doesn't sound right.  Do you still see "No NUMA
+configuration..."?  What does "numactl --hardware" show in this case?
 
-=A0 =A0What should be a NUMA configuration look like?
-=A0 =A0Another thing I think strange is the BIOS setting. Its default i=
-s SMP.
-=A0 =A0When I try to change it to NUMA, I can only see one CPU after=A0=
-re-booting.
-=A0 =A0Is it normal? (the machine model is Dell T5500)
-=A0 =A0It will be very helpful if you can give me some direction.
+You might try booting with 'debug' [instead of 'quiet' -- default in
+RHEL 5.5] and see whether the console log or dmesg file give any clues.
 
-=A0 =A0Thanks a lot.
+>    It will be very helpful if you can give me some direction.
+> 
+>    Thanks a lot.
 
-David Lin
+Regards,
+Lee
