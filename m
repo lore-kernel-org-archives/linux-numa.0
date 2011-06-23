@@ -1,55 +1,52 @@
-From: Alfredo Buttari <alfredo.buttari@enseeiht.fr>
-Subject: Re: about the meaning of numactl -i
-Date: Thu, 23 Jun 2011 08:45:29 +0200
-Message-ID: <BANLkTindBMmpHCY=GC_JVKfnhAp1mMZ8Ag@mail.gmail.com>
-References: <BANLkTikq-_Hhr+TAVD7Z34nAiXHHY6SSrA@mail.gmail.com>
-	<1308749166.3306.17.camel@eb8530w.localdomain>
+From: Chia-Hung Lin <ch1028.lin@gmail.com>
+Subject: Re: a question about the numa information on my machine
+Date: Thu, 23 Jun 2011 17:35:26 +0800
+Message-ID: <BANLkTinChAuAu0y392uX-ohCJjOW3bjTYQ@mail.gmail.com>
+References: <BANLkTik9Dxx5-9N1XD8fMA6gvkNpzidTtA@mail.gmail.com>
+	<BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
+	<20110622151702.GC3263@one.firstfloor.org>
 Mime-Version: 1.0
 Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
         d=gmail.com; s=gamma;
-        h=domainkey-signature:mime-version:sender:in-reply-to:references:date
-         :x-google-sender-auth:message-id:subject:from:to:cc:content-type
+        h=domainkey-signature:mime-version:in-reply-to:references:date
+         :message-id:subject:from:to:cc:content-type
          :content-transfer-encoding;
-        bh=FGqZBErT0KIfXFriRPWMk1ZTbxDDX3YyPCRXOiN1/TI=;
-        b=pXzM0Pnl6p+pIQwf3axIUZePNQel4GwT4ScpavhJmq7COkkiampigrzv8yPmli5tPA
-         BNw5VZpM/5w7aURatNxBcn72lxX2LX8+jNcL/5MplL97orV8OVt/MWHcoKVYZjmTP0xx
-         aw+6lymtCgQ6deS0rib03+sSb6b6S1GyE9al4=
-In-Reply-To: <1308749166.3306.17.camel@eb8530w.localdomain>
+        bh=p5i81JeBqEo+YUy0rCzP/OW6FcvQNeuLtfJkOkfvzpM=;
+        b=WJD0Pd8bPNz7VJxOqlTzuoQdiPQW/XM05VHvjcDhjyVAqyy9XuzEHdaixvcngK2+W/
+         Rw89jR5mpoPuVXxPYZkGDFCMSkJRbxri++tD/FsNqVKtIdT4YvjukHmAeJ8tJnwic3cU
+         WZXYiuYk13YG4fOqVRQLrjxOiYHe4zKKI6mUQ=
+In-Reply-To: <20110622151702.GC3263@one.firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="iso-8859-1"
-To: Lee Schermerhorn <Lee.Schermerhorn@hp.com>
+To: Andi Kleen <andi@firstfloor.org>
 Cc: linux-numa@vger.kernel.org
 
-Dear Lee,
-thanks a lot for pointing me to this document. I've been looking for
-something like this for some time.
-
-best regards
-
-alfredo
-
-
-
-On Wed, Jun 22, 2011 at 3:26 PM, Lee Schermerhorn
-<Lee.Schermerhorn@hp.com> wrote:
-> Alfredo:
+On Wed, Jun 22, 2011 at 11:17 PM, Andi Kleen <andi@firstfloor.org> wrot=
+e:
+>>
+>> =A0 =A0Why there is only one node instead of two? Is there any thing=
+ wrong
+>> with=A0my machine?
 >
-> Memory interleaving mode [-i] behaves like your first alternative. =A0=
-See
-> Documentation/vm/numa_memory_policy.txt in the kernel source tree or
-> where ever your distro installs it. =A0[kernel-doc-*.rpm, linux-doc*.=
-deb]
+> You have to disable "Node interleaving" (or similarly named) in the B=
+IOS
+> to get NUMA support in the OS.
 >
-> Lee
+> -Andi
+>
 
+There is a "Memory Node Interleaving" section in BIOS and two options
+that I can choose :
+SMP or NUMA
+=3D> no disabled option
+Either one will get "No NUMA configuration found" in dmesg
+And I don't see any ACPI SRAT information during boot.
+the boot command is "swiotlb=3D65536 ro root=3DLABEL=3D/ quiet numa=3Da=
+cpi"
+Is it correct? (I have no right to change it to debug mode to see if
+anything wrong)
 
-
---=20
------------------------------------------
-Alfredo Buttari, PhD
-CNRS-IRIT
-2 rue Camichel, 31071 Toulouse, France
-http://buttari.perso.enseeiht.fr
+David
