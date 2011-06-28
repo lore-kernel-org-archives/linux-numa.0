@@ -1,66 +1,66 @@
-From: Kornilios Kourtis <kkourt@cslab.ece.ntua.gr>
+From: KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>
 Subject: Re: [BUG] Invalid return address of mmap() followed by mbind() in
  multithreaded context
-Date: Mon, 27 Jun 2011 20:18:42 +0300
-Message-ID: <20110627171842.GA7554@solar.cslab.ece.ntua.gr>
-References: <4DFB710D.7000902@cslab.ece.ntua.gr>
+Date: Tue, 28 Jun 2011 11:06:29 +0900
+Message-ID: <4E093725.7010002@jp.fujitsu.com>
+References: <4DFB710D.7000902@cslab.ece.ntua.gr> <20110627171842.GA7554@solar.cslab.ece.ntua.gr>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <owner-linux-mm@kvack.org>
-Content-Disposition: inline
-In-Reply-To: <4DFB710D.7000902@cslab.ece.ntua.gr>
+In-Reply-To: <20110627171842.GA7554@solar.cslab.ece.ntua.gr>
 Sender: owner-linux-mm@kvack.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Vasileios Karakasis <bkk@cslab.ece.ntua.gr>, KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>
-Cc: linux-kernel@vger.kernel.org, linux-mm@kvack.org, linux-numa@vger.kernel.org
+To: kkourt@cslab.ece.ntua.gr
+Cc: bkk@cslab.ece.ntua.gr, linux-kernel@vger.kernel.org, linux-mm@kvack.org, linux-numa@vger.kernel.org
 
-
-Hi,
-
-On Fri, Jun 17, 2011 at 06:21:49PM +0300, Vasileios Karakasis wrote:
+(2011/06/28 2:18), Kornilios Kourtis wrote:
+> 
 > Hi,
 > 
-> I am implementing a multithreaded numa aware code where each thread
-> mmap()'s an anonymous private region and then mbind()'s it to its local
-> node. The threads are performing a series of such mmap() + mbind()
-> operations. My program crashed with SIGSEGV and I noticed that mmap()
-> returned an invalid address.
+> On Fri, Jun 17, 2011 at 06:21:49PM +0300, Vasileios Karakasis wrote:
+>> Hi,
+>>
+>> I am implementing a multithreaded numa aware code where each thread
+>> mmap()'s an anonymous private region and then mbind()'s it to its local
+>> node. The threads are performing a series of such mmap() + mbind()
+>> operations. My program crashed with SIGSEGV and I noticed that mmap()
+>> returned an invalid address.
+> 
+> I've taken a closer look at this issue.
+> 
+> As Vasileios said, it can be reproduced by having two threads doing the
+> following loop:
+> | for {
+> | 	addr = mmap(4096, MAP_ANONUMOUS)
+> | 	if (addr == (void *)-1)
+> | 		continue
+> | 	mbind(addr, 4096, 0x1) // do mbind on first NUMA node
+> | }
+> After a couple of iterations, mbind() will return EFAULT, although the addr is
+> valid.
+> 
+> Doing a bisect, pins it down to the following commit (Author added to To:):
+> 	9d8cebd4bcd7c3878462fdfda34bbcdeb4df7ef4
+> 	mm: fix mbind vma merge problem
+> Which adds merging of vmas in the mbind() path.
+> Reverting this commit, seems to fix the issue.
+> 
+> I 've added some printks to track down the issue, and EFAULT is returned on:
+> mm/mempolicy.c: mbind_range()
+> |   vma = find_vma_prev(mm. start, &prev);
+> |   if (!vma |vma->vm_start > start)
+> |       return EFAULT;
+> Where: vma->start > start
+> 
+> I am not sure what exactly happens, but concurrent merges and splits
+> of (already mapped) VMAs do not seem to work well together.
 
-I've taken a closer look at this issue.
+Hi
 
-As Vasileios said, it can be reproduced by having two threads doing the
-following loop:
-| for {
-| 	addr = mmap(4096, MAP_ANONUMOUS)
-| 	if (addr == (void *)-1)
-| 		continue
-| 	mbind(addr, 4096, 0x1) // do mbind on first NUMA node
-| }
-After a couple of iterations, mbind() will return EFAULT, although the addr is
-valid.
+Thank you for digging this! I look it at soon as far as possible.
 
-Doing a bisect, pins it down to the following commit (Author added to To:):
-	9d8cebd4bcd7c3878462fdfda34bbcdeb4df7ef4
-	mm: fix mbind vma merge problem
-Which adds merging of vmas in the mbind() path.
-Reverting this commit, seems to fix the issue.
-
-I 've added some printks to track down the issue, and EFAULT is returned on:
-mm/mempolicy.c: mbind_range()
-|   vma = find_vma_prev(mm. start, &prev);
-|   if (!vma |vma->vm_start > start)
-|       return EFAULT;
-Where: vma->start > start
-
-I am not sure what exactly happens, but concurrent merges and splits
-of (already mapped) VMAs do not seem to work well together.
-
-cheers,
--Kornilios
-
--- 
-Kornilios Kourtis
+ - kosaki
 
 --
 To unsubscribe, send a message with 'unsubscribe linux-mm' in
