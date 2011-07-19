@@ -1,70 +1,80 @@
-From: KOSAKI Motohiro <kosaki.motohiro@jp.fujitsu.com>
-Subject: Re: [BUG] Invalid return address of mmap() followed by mbind() in
- multithreaded context
-Date: Tue, 28 Jun 2011 11:06:29 +0900
-Message-ID: <4E093725.7010002@jp.fujitsu.com>
-References: <4DFB710D.7000902@cslab.ece.ntua.gr> <20110627171842.GA7554@solar.cslab.ece.ntua.gr>
+From: Chia-Hung Lin <ch1028.lin@gmail.com>
+Subject: Re: a question about the numa information on my machine
+Date: Tue, 19 Jul 2011 11:01:08 +0800
+Message-ID: <CAA9MpSQnPdx76ZjO4Kgdyg84FEFM3c60TY=C9ajrMKTbkRZ5gA@mail.gmail.com>
+References: <BANLkTik9Dxx5-9N1XD8fMA6gvkNpzidTtA@mail.gmail.com>
+	<BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20110627171842.GA7554@solar.cslab.ece.ntua.gr>
-Sender: owner-linux-mm@kvack.org
+Content-Transfer-Encoding: QUOTED-PRINTABLE
+Return-path: <linux-numa-owner@vger.kernel.org>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
+         :content-type:content-transfer-encoding;
+        bh=DhRwqFK3GOE4K/mnTBWp8QYamjAJCP78a4s+L6Av8lo=;
+        b=Tw/1T1JaZ+OQ2zmM5YtW7idfcaU7V58kzJuODW2L2VofEH8Fmy4aTegWIMoK1dZFAt
+         iuDJti6JTqpOSbzCSmZTBTeXYVmus0leSvEficUL5nw+kDKtC+xFVy+L1nt0gI0n9lCo
+         IxjSMmiH9eMyccAES9QCVxf8I/aLz9WHi89Rs=
+In-Reply-To: <BANLkTim7ViQQfwddQGKzxy5ibm2SUxW2MQ@mail.gmail.com>
+Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: kkourt@cslab.ece.ntua.gr
-Cc: bkk@cslab.ece.ntua.gr, linux-kernel@vger.kernel.org, linux-mm@kvack.org, linux-numa@vger.kernel.org
+Content-Type: text/plain; charset="iso-8859-1"
+To: linux-numa@vger.kernel.org
 
-(2011/06/28 2:18), Kornilios Kourtis wrote:
-> 
+Hi, all,
+
+   I just identified the problem.
+   I use Intel VTune Amplifier for profiling and it asks me to disable
+C-States to avoid system hanging.
+   Today, I popped up the idea to try to enable it and checked the
+numa information again.
+   It is o.k.! So, C-States is critical for NUMA in Nehalem Architectur=
+e?
+   I don't know if it is always the case or just the case on my model.
+
+David
+
+On Wed, Jun 22, 2011 at 2:13 PM, Chia-Hung Lin <ch1028.lin@gmail.com> w=
+rote:
 > Hi,
-> 
-> On Fri, Jun 17, 2011 at 06:21:49PM +0300, Vasileios Karakasis wrote:
->> Hi,
->>
->> I am implementing a multithreaded numa aware code where each thread
->> mmap()'s an anonymous private region and then mbind()'s it to its local
->> node. The threads are performing a series of such mmap() + mbind()
->> operations. My program crashed with SIGSEGV and I noticed that mmap()
->> returned an invalid address.
-> 
-> I've taken a closer look at this issue.
-> 
-> As Vasileios said, it can be reproduced by having two threads doing the
-> following loop:
-> | for {
-> | 	addr = mmap(4096, MAP_ANONUMOUS)
-> | 	if (addr == (void *)-1)
-> | 		continue
-> | 	mbind(addr, 4096, 0x1) // do mbind on first NUMA node
-> | }
-> After a couple of iterations, mbind() will return EFAULT, although the addr is
-> valid.
-> 
-> Doing a bisect, pins it down to the following commit (Author added to To:):
-> 	9d8cebd4bcd7c3878462fdfda34bbcdeb4df7ef4
-> 	mm: fix mbind vma merge problem
-> Which adds merging of vmas in the mbind() path.
-> Reverting this commit, seems to fix the issue.
-> 
-> I 've added some printks to track down the issue, and EFAULT is returned on:
-> mm/mempolicy.c: mbind_range()
-> |   vma = find_vma_prev(mm. start, &prev);
-> |   if (!vma |vma->vm_start > start)
-> |       return EFAULT;
-> Where: vma->start > start
-> 
-> I am not sure what exactly happens, but concurrent merges and splits
-> of (already mapped) VMAs do not seem to work well together.
-
-Hi
-
-Thank you for digging this! I look it at soon as far as possible.
-
- - kosaki
-
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Fight unfair telecom internet charges in Canada: sign http://stopthemeter.ca/
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+>
+> =A0 I don't know if this post is appropriately for this board. (If no=
+t,
+> which forum should I post to?)
+>
+> =A0 =A0I am wondering if my machine is configured right.
+> =A0 =A0My machine equipped with two Intel Xeon =A0E5640 CPUs (each ha=
+s 4 cores).
+> =A0 =A0The red hat version is Red Hat Enterprise 5.5 and linux kernel=
+ is
+> 2.6.18-194.el5
+> =A0 =A0My question is when I check /sys/devices/system/node, there is=
+ only
+> one=A0node0 directory.
+> =A0 =A0The information displayed by "numactl --show" is
+> policy: default
+> preferred node: current
+> physcpubind: 0 1 2 3 4 5 6 7
+> cpubind: 0
+> nodebind: 0
+> membind: 0
+>
+> =A0 =A0Why there is only one node instead of two? Is there any thing =
+wrong
+> with=A0my machine?
+> =A0 =A0Also, I found a message in dmesg :
+> No NUMA configuration found
+> Faking a node at 0000000000000000-0000000318000000
+>
+> =A0 =A0What should be a NUMA configuration look like?
+> =A0 =A0Another thing I think strange is the BIOS setting. Its default=
+ is SMP.
+> =A0 =A0When I try to change it to NUMA, I can only see one CPU after=A0=
+re-booting.
+> =A0 =A0Is it normal? (the machine model is Dell T5500)
+> =A0 =A0It will be very helpful if you can give me some direction.
+>
+> =A0 =A0Thanks a lot.
+>
+> David Lin
+>
