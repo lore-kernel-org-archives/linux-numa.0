@@ -1,30 +1,42 @@
-From: Justin Piszcz <jpiszcz@lucidpixels.com>
-Subject: 3.1-rc2: CONFIG_NUMA Question
-Date: Thu, 18 Aug 2011 06:51:40 -0400 (EDT)
-Message-ID: <alpine.DEB.2.02.1108180649040.10458@p34.internal.lan>
+From: Petr Holasek <pholasek@redhat.com>
+Subject: [PATCH] libnuma: checking of sucessfull allocations in numademo
+Date: Thu, 18 Aug 2011 07:01:33 -0400 (EDT)
+Message-ID: <1777371722.2768004.1313665293333.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
+References: <193444186.2767974.1313665001288.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
+In-Reply-To: <193444186.2767974.1313665001288.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; format="flowed"; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: linux-kernel@vger.kernel.org
-Cc: linux-numa@vger.kernel.org, Alan Piszcz <ap@solarrain.com>
+Content-Type: text/plain; charset="us-ascii"
+To: linux-numa@vger.kernel.org
+Cc: cpw@sgi.com
 
-Hi,
+From: Petr Holasek <pholasek@redhat.com>
 
-I have a SuperMicro X8DTH-6F motherboard with 2 cpus it has NUMA options 
-in the BIOS; what parameters/should I be using for the NUMA options in the 
-kernel?
+This patch is based on BZ 
+https://bugzilla.redhat.com/show_bug.cgi?id=707138
+where too big argument for numademo caused segfault.
 
-   | |    [*] Numa Memory Allocation and Scheduler Support                 | |
-   | |    [ ] Old style AMD Opteron NUMA detection                         | |
-   | |    [*] ACPI NUMA detection                                          | |
-   | |    [ ] NUMA emulation                                               | |
-   | |    (6) Maximum NUMA Nodes (as a power of 2)                         | |
+Only simple check of returned pointer from numa_alloc*
+calls was added.
 
-Specifically, the maximum number of NUMA nodes?  Will this help to 
-increase performance of large memory allocations/is there any downside
-to enabling this feature?
+Signed-off-by: Petr Holasek <pholasek@redhat.com>
 
-Justin.
+--
+diff -up numactl-2.0.7/numademo.c.origin numactl-2.0.7/numademo.c
+--- numactl-2.0.7/numademo.c.origin	2011-08-18 06:40:56.617884667 -0400
++++ numactl-2.0.7/numademo.c	2011-08-18 06:38:15.783759565 -0400
+@@ -156,6 +156,11 @@ void memtest(char *name, unsigned char *
+ 	int i;
+ 	char title[128], result[128];
+ 
++	if (!mem) {
++		fprintf(stderr,"Failed to allocate %lu bytes of memory. Test \"%s\" exits.\n", msize, name);
++		return;
++	}
++
+ #ifdef HAVE_STREAM_LIB
+ 	if (thistest == STREAM) {
+ 		do_stream(name, mem);
