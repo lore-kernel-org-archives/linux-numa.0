@@ -1,42 +1,65 @@
-From: Petr Holasek <pholasek@redhat.com>
-Subject: [PATCH] libnuma: checking of sucessfull allocations in numademo
-Date: Thu, 18 Aug 2011 07:01:33 -0400 (EDT)
-Message-ID: <1777371722.2768004.1313665293333.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
-References: <193444186.2767974.1313665001288.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
+From: =?UTF-8?Q?Am=C3=A9rico_Wang?= <xiyou.wangcong@gmail.com>
+Subject: Re: 3.1-rc2: CONFIG_NUMA Question
+Date: Thu, 18 Aug 2011 19:51:10 +0800
+Message-ID: <CAM_iQpWPaavsa7gSURP5CL8+Es2P5rEdtLRmrOx+wQkThX7v9w@mail.gmail.com>
+References: <alpine.DEB.2.02.1108180649040.10458@p34.internal.lan>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+Content-Transfer-Encoding: QUOTED-PRINTABLE
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <193444186.2767974.1313665001288.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=gamma;
+        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
+         :cc:content-type:content-transfer-encoding;
+        bh=WPQX9UI0A0Pvl4795DeV6w3w9nlMll2Sa15lVCWzvrk=;
+        b=YfRLyeItg3evm1Z/Cg3yJvmuRrLvJELED6rHukh8ctwMkAeIwS0jzWV5oFytmgHsh3
+         4vWjisWSMCOwI96sS1dNtLadvORe85L++vSjsKSXNe9bA3I9+Fus9XbL6HbecUM+md/o
+         /J4SeBCzJZxrCJ6Y+lSoQa9LJvq0xbU97juu4=
+In-Reply-To: <alpine.DEB.2.02.1108180649040.10458@p34.internal.lan>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-To: linux-numa@vger.kernel.org
-Cc: cpw@sgi.com
+Content-Type: text/plain; charset="utf-8"
+To: Justin Piszcz <jpiszcz@lucidpixels.com>
+Cc: linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Alan Piszcz <ap@solarrain.com>
 
-From: Petr Holasek <pholasek@redhat.com>
+On Thu, Aug 18, 2011 at 6:51 PM, Justin Piszcz <jpiszcz@lucidpixels.com=
+> wrote:
+> Hi,
+>
+> I have a SuperMicro X8DTH-6F motherboard with 2 cpus it has NUMA opti=
+ons in
+> the BIOS; what parameters/should I be using for the NUMA options in t=
+he
+> kernel?
+>
+> =C2=A0| | =C2=A0 =C2=A0[*] Numa Memory Allocation and Scheduler Suppo=
+rt =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 | |
+> =C2=A0| | =C2=A0 =C2=A0[ ] Old style AMD Opteron NUMA detection =C2=A0=
+ =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =
+=C2=A0 | |
+> =C2=A0| | =C2=A0 =C2=A0[*] ACPI NUMA detection =C2=A0 =C2=A0 =C2=A0 =C2=
+=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0=
+ =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0| |
+> =C2=A0| | =C2=A0 =C2=A0[ ] NUMA emulation =C2=A0 =C2=A0 =C2=A0 =C2=A0=
+ =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =
+=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 | |
+> =C2=A0| | =C2=A0 =C2=A0(6) Maximum NUMA Nodes (as a power of 2) =C2=A0=
+ =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =
+=C2=A0 | |
+>
 
-This patch is based on BZ 
-https://bugzilla.redhat.com/show_bug.cgi?id=707138
-where too big argument for numademo caused segfault.
+That is Intel processor, right? If so, the things you selected here are=
+ enough,
+the rest two is not what you need.
 
-Only simple check of returned pointer from numa_alloc*
-calls was added.
+> Specifically, the maximum number of NUMA nodes? =C2=A0Will this help =
+to increase
+> performance of large memory allocations/is there any downside
+> to enabling this feature?
 
-Signed-off-by: Petr Holasek <pholasek@redhat.com>
+The max of NUMA nodes is specified by CONFIG_NODES_SHIFT,
+in your case, it is 6, which means it supports up to 2^6 nodes.
 
---
-diff -up numactl-2.0.7/numademo.c.origin numactl-2.0.7/numademo.c
---- numactl-2.0.7/numademo.c.origin	2011-08-18 06:40:56.617884667 -0400
-+++ numactl-2.0.7/numademo.c	2011-08-18 06:38:15.783759565 -0400
-@@ -156,6 +156,11 @@ void memtest(char *name, unsigned char *
- 	int i;
- 	char title[128], result[128];
- 
-+	if (!mem) {
-+		fprintf(stderr,"Failed to allocate %lu bytes of memory. Test \"%s\" exits.\n", msize, name);
-+		return;
-+	}
-+
- #ifdef HAVE_STREAM_LIB
- 	if (thistest == STREAM) {
- 		do_stream(name, mem);
+If your hardware supports NUMA, yes, that certainly help to increase
+the performance.
+
+Thanks.
