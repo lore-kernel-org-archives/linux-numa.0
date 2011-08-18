@@ -1,74 +1,56 @@
-From: Justin Piszcz <jpiszcz@lucidpixels.com>
-Subject: Re: 3.1-rc2: CONFIG_NUMA Question
-Date: Thu, 18 Aug 2011 07:59:26 -0400 (EDT)
-Message-ID: <alpine.DEB.2.02.1108180758290.7903@p34.internal.lan>
-References: <alpine.DEB.2.02.1108180649040.10458@p34.internal.lan> <CAM_iQpWPaavsa7gSURP5CL8+Es2P5rEdtLRmrOx+wQkThX7v9w@mail.gmail.com>
+From: Cliff Wickman <cpw@sgi.com>
+Subject: Re: [PATCH] libnuma: checking of sucessfull allocations in numademo
+Date: Thu, 18 Aug 2011 07:01:28 -0500
+Message-ID: <20110818120128.GA28575@sgi.com>
+References: <193444186.2767974.1313665001288.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com> <1777371722.2768004.1313665293333.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
 Mime-Version: 1.0
-Content-Type: MULTIPART/MIXED; BOUNDARY="655872-1330709977-1313668766=:7903"
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <CAM_iQpWPaavsa7gSURP5CL8+Es2P5rEdtLRmrOx+wQkThX7v9w@mail.gmail.com>
+Content-Disposition: inline
+In-Reply-To: <1777371722.2768004.1313665293333.JavaMail.root@zmail04.collab.prod.int.phx2.redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-To: =?ISO-8859-15?Q?Am=E9rico_Wang?= <xiyou.wangcong@gmail.com>
-Cc: linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org, Alan Piszcz <ap@solarrain.com>
-
-  This message is in MIME format.  The first part should be readable text,
-  while the remaining parts are likely unreadable without MIME-aware tools.
-
---655872-1330709977-1313668766=:7903
-Content-Type: TEXT/PLAIN; charset=UTF-8; format=flowed
-Content-Transfer-Encoding: QUOTED-PRINTABLE
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: Petr Holasek <pholasek@redhat.com>
+Cc: linux-numa@vger.kernel.org
 
 
-On Thu, 18 Aug 2011, Am=C3=A9rico Wang wrote:
 
-> On Thu, Aug 18, 2011 at 6:51 PM, Justin Piszcz <jpiszcz@lucidpixels.com> =
-wrote:
->> Hi,
->>
->> I have a SuperMicro X8DTH-6F motherboard with 2 cpus it has NUMA options=
- in
->> the BIOS; what parameters/should I be using for the NUMA options in the
->> kernel?
->>
->> =C2=A0| | =C2=A0 =C2=A0[*] Numa Memory Allocation and Scheduler Support =
-=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 | |
->> =C2=A0| | =C2=A0 =C2=A0[ ] Old style AMD Opteron NUMA detection =C2=A0 =
-=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=
-=A0 | |
->> =C2=A0| | =C2=A0 =C2=A0[*] ACPI NUMA detection =C2=A0 =C2=A0 =C2=A0 =C2=
-=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =
-=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0| |
->> =C2=A0| | =C2=A0 =C2=A0[ ] NUMA emulation =C2=A0 =C2=A0 =C2=A0 =C2=A0 =
-=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=
-=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 | |
->> =C2=A0| | =C2=A0 =C2=A0(6) Maximum NUMA Nodes (as a power of 2) =C2=A0 =
-=C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=A0 =C2=
-=A0 | |
->>
->
-> That is Intel processor, right? If so, the things you selected here are e=
-nough,
-Hi, yes-- two Intel Xeon E5645s.
+On Thu, Aug 18, 2011 at 07:01:33AM -0400, Petr Holasek wrote:
+> From: Petr Holasek <pholasek@redhat.com>
+> 
+> This patch is based on BZ 
+> https://bugzilla.redhat.com/show_bug.cgi?id=707138
+> where too big argument for numademo caused segfault.
+> 
+> Only simple check of returned pointer from numa_alloc*
+> calls was added.
+> 
+> Signed-off-by: Petr Holasek <pholasek@redhat.com>
+> 
+> --
+> diff -up numactl-2.0.7/numademo.c.origin numactl-2.0.7/numademo.c
+> --- numactl-2.0.7/numademo.c.origin	2011-08-18 06:40:56.617884667 -0400
+> +++ numactl-2.0.7/numademo.c	2011-08-18 06:38:15.783759565 -0400
+> @@ -156,6 +156,11 @@ void memtest(char *name, unsigned char *
+>  	int i;
+>  	char title[128], result[128];
+>  
+> +	if (!mem) {
+> +		fprintf(stderr,"Failed to allocate %lu bytes of memory. Test \"%s\" exits.\n", msize, name);
+> +		return;
+> +	}
+> +
+>  #ifdef HAVE_STREAM_LIB
+>  	if (thistest == STREAM) {
+>  		do_stream(name, mem);
 
-> the rest two is not what you need.
-Ok.
+Thanks, Petr.
+Yours is now the first patch in 2.0.8-rc1.
 
->
->> Specifically, the maximum number of NUMA nodes? =C2=A0Will this help to =
-increase
->> performance of large memory allocations/is there any downside
->> to enabling this feature?
->
-> The max of NUMA nodes is specified by CONFIG_NODES_SHIFT,
-> in your case, it is 6, which means it supports up to 2^6 nodes.
-Ok, is there any overhead having more than is needed?
-
->
-> If your hardware supports NUMA, yes, that certainly help to increase
-> the performance.
-Nice, thanks.
-
-Justin.
-
---655872-1330709977-1313668766=:7903--
+-Cliff
+-- 
+Cliff Wickman
+SGI
+cpw@sgi.com
+(651) 683-3824
