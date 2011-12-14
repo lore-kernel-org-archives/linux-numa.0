@@ -1,7 +1,7 @@
 From: Andi Kleen <andi@firstfloor.org>
-Subject: [PATCH 8/8] Disable transparent huge pages in test suite
-Date: Wed, 14 Dec 2011 11:38:38 -0800
-Message-ID: <1323891518-1493-8-git-send-email-andi@firstfloor.org>
+Subject: [PATCH 3/8] Use glibc syscall if possible
+Date: Wed, 14 Dec 2011 11:38:33 -0800
+Message-ID: <1323891518-1493-3-git-send-email-andi@firstfloor.org>
 References: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
@@ -15,37 +15,32 @@ Cc: linux-numa@vger.kernel.org, Andi Kleen <ak@linux.intel.com>
 
 From: Andi Kleen <ak@linux.intel.com>
 
-This fixes the test suite on systems that force THP, because
-the node hit accounting cannot deal with large pages.
+Modern glibcs seem to have a working 6 argument syscall, so
+use the glibc syscall stub if possible.
 ---
- test/regress |    8 ++++----
- 1 files changed, 4 insertions(+), 4 deletions(-)
+ syscall.c |   10 +++++++++-
+ 1 files changed, 9 insertions(+), 1 deletions(-)
 
-diff --git a/test/regress b/test/regress
-index 9737bd5..05eff5b 100755
---- a/test/regress
-+++ b/test/regress
-@@ -79,8 +79,8 @@ probe_hardware()
+diff --git a/syscall.c b/syscall.c
+index 7b3fe9e..6d0f788 100755
+--- a/syscall.c
++++ b/syscall.c
+@@ -115,7 +115,15 @@
  
- # =========================================================================
- _test_process_state() {
--    echo '=>testing numactl' "$@" "memhog $SIZE"
--    numactl "$@" memhog $SIZE  || failed
-+    echo '=>testing numactl' "$@" "memhog -H $SIZE"
-+    numactl "$@" memhog -H $SIZE  || failed
- }
+ #endif
  
- test_process_state()
-@@ -132,8 +132,8 @@ test_process_state()
- # test mbind
- 
- _test_mbind() {
--	echo '=>testing memhog' "$@"
--	memhog $SIZE "$@" || failed
-+	echo '=>testing memhog -H' "$@"
-+	memhog -H $SIZE "$@" || failed
- }
- 
- test_mbind()
+-#if defined(__x86_64__)
++#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 11) 
++
++/* glibc 2.11 seems to have working 6 argument sycall. Use the
++   glibc supplied syscall in this case.
++   The version cut-off is rather arbitary and could be probably
++   earlier. */
++
++#define syscall6 syscall
++#elif defined(__x86_64__)
+ /* 6 argument calls on x86-64 are often buggy in both glibc and
+    asm/unistd.h. Add a working version here. */
+ long syscall6(long call, long a, long b, long c, long d, long e, long f)
 -- 
 1.7.5.4
