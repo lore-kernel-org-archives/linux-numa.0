@@ -1,7 +1,7 @@
 From: Andi Kleen <andi@firstfloor.org>
-Subject: [PATCH 3/8] Use glibc syscall if possible
-Date: Wed, 14 Dec 2011 11:38:33 -0800
-Message-ID: <1323891518-1493-3-git-send-email-andi@firstfloor.org>
+Subject: [PATCH 7/8] memhog: add option to disable transparent huge pages
+Date: Wed, 14 Dec 2011 11:38:37 -0800
+Message-ID: <1323891518-1493-7-git-send-email-andi@firstfloor.org>
 References: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
@@ -15,32 +15,59 @@ Cc: linux-numa@vger.kernel.org, Andi Kleen <ak@linux.intel.com>
 
 From: Andi Kleen <ak@linux.intel.com>
 
-Modern glibcs seem to have a working 6 argument syscall, so
-use the glibc syscall stub if possible.
+Transparent Hugepages confuse the page accounting in the
+test suite. Add an option to memhog (-H) to disable them.
 ---
- syscall.c |   10 +++++++++-
- 1 files changed, 9 insertions(+), 1 deletions(-)
+ memhog.c |    9 +++++++++
+ 1 files changed, 9 insertions(+), 0 deletions(-)
 
-diff --git a/syscall.c b/syscall.c
-index 7b3fe9e..6d0f788 100755
---- a/syscall.c
-+++ b/syscall.c
-@@ -115,7 +115,15 @@
+diff --git a/memhog.c b/memhog.c
+index 2bc4251..b22f097 100755
+--- a/memhog.c
++++ b/memhog.c
+@@ -20,6 +20,7 @@
+ #include <sys/mman.h>
+ #include <sys/fcntl.h>
+ #include <string.h>
++#include <stdbool.h>
+ #include "numa.h"
+ #include "numaif.h"
+ #include "util.h"
+@@ -37,6 +38,7 @@ void usage(void)
+ {
+ 	printf("memhog [-rNUM] size[kmg] [policy [nodeset]]\n");
+ 	printf("-rNUM repeat memset NUM times\n");
++	printf("-H disable transparent hugepages\n");
+ 	print_policies();
+ 	exit(1);
+ }
+@@ -66,6 +68,7 @@ int main(int ac, char **av)
+ 	int loose = 0;
+ 	int i;
+ 	int fd = -1;
++	bool disable_hugepage = false;
  
- #endif
- 
--#if defined(__x86_64__)
-+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 11) 
+ 	nodes = numa_allocate_nodemask();
+ 	gnodes = numa_allocate_nodemask();
+@@ -80,6 +83,9 @@ int main(int ac, char **av)
+ 		case 'r':
+ 			repeat = atoi(av[1] + 2);
+ 			break;
++		case 'H':
++			disable_hugepage = true;
++			break;
+ 		default:	
+ 			usage();
+ 		}
+@@ -113,6 +119,9 @@ int main(int ac, char **av)
+ 	
+ 	if (mbind(map, length, policy, nodes->maskp, nodes->size, 0) < 0)
+ 		terr("mbind");
 +
-+/* glibc 2.11 seems to have working 6 argument sycall. Use the
-+   glibc supplied syscall in this case.
-+   The version cut-off is rather arbitary and could be probably
-+   earlier. */
-+
-+#define syscall6 syscall
-+#elif defined(__x86_64__)
- /* 6 argument calls on x86-64 are often buggy in both glibc and
-    asm/unistd.h. Add a working version here. */
- long syscall6(long call, long a, long b, long c, long d, long e, long f)
++	if (disable_hugepage)
++		madvise(map, length, MADV_NOHUGEPAGE);
+ 	
+ 	gpolicy = -1;
+ 	if (get_mempolicy(&gpolicy, gnodes->maskp, gnodes->size, map, MPOL_F_ADDR) < 0)
 -- 
 1.7.5.4
