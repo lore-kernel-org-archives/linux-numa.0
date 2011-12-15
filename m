@@ -1,39 +1,32 @@
 From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: libnuma: Problem with static library
-Date: Wed, 14 Dec 2011 12:37:45 -0800
-Message-ID: <m2iplinb3a.fsf@firstfloor.org>
-References: <CAL-T5KnJkA1uCowPEaR+TMAVfiYJW1GH5BxXyu1LuV5PdAoe8A@mail.gmail.com>
+Subject: Re: [PATCH] [0/15] Various fixes to numactl 2.0.0
+Date: Thu, 15 Dec 2011 20:21:30 +0100
+Message-ID: <20111215192130.GC14839@one.firstfloor.org>
+References: <20080616200.221756868@firstfloor.org> <20111215124902.GA27247@sgi.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <CAL-T5KnJkA1uCowPEaR+TMAVfiYJW1GH5BxXyu1LuV5PdAoe8A@mail.gmail.com>
-	(Almaz Mirgasimov's message of "Fri, 11 Nov 2011 13:35:42 +0300")
+Content-Disposition: inline
+In-Reply-To: <20111215124902.GA27247@sgi.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Almaz Mirgasimov <mirgasimov.almaz@gmail.com>
+To: Cliff Wickman <cpw@sgi.com>
 Cc: linux-numa@vger.kernel.org
 
-Almaz Mirgasimov <mirgasimov.almaz@gmail.com> writes:
+[cc back linux-numa]
 
-> I have some problem when running my program statically linked with libnuma.
-> When I try to run it I get following error message
->
->  request to allocate mask for invalid number; abort
->
-> I think the reason for such behavior is not initialized 'cpumask_sz',
-> because 'numa_init' was not called automatically.
->
-> To solve this problem I slightly patched numactl sources and called
-> 'numa_init' in my program manually.
-> But is there any better way?
+On Thu, Dec 15, 2011 at 06:49:02AM -0600, Cliff Wickman wrote:
+> I did see your patches.
+> I will get them into a 2.0.8-rc3 in a few days.
 
-That's a long standing regression from the 2.x changes.
+Thanks.
 
-Should be fixed with
-http://permalink.gmane.org/gmane.linux.kernel.numa/688
+The IO affinity changes are quite big, I would appreciate any 
+further testing anyone can do.
+
+I have a kernel patch to allow overwriting the numa_nodes in sysfs,
+so that the test suite works even on systems that don't know about
+their IO affinity.
 
 -Andi
-
--- 
-ak@linux.intel.com -- Speaking for myself only
