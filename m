@@ -1,38 +1,105 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: numactl/libnuma 2.0.8-rc3
-Date: Mon, 19 Dec 2011 09:12:54 -0600
-Message-ID: <20111219151254.GA16537@sgi.com>
-References: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
+From: Andrea Arcangeli <aarcange@redhat.com>
+Subject: [CFP] Linux Storage, Filesystem & Memory Management Summit 2012
+ (April 1-2)
+Date: Wed, 21 Dec 2011 15:47:08 +0100
+Message-ID: <20111221144708.GD29313@redhat.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <1323891518-1493-1-git-send-email-andi@firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Andi Kleen <andi@firstfloor.org>
-Cc: linux-numa@vger.kernel.org, Andi Kleen <ak@linux.intel.com>
+To: linux-numa@vger.kernel.org
 
+The annual Linux Storage, Filesystem and Memory Management Summit for
+2012 will be held on the 2 days preceding the Linux Foundation
+Collaboration Summit at Hotel Nikko in San Francisco, CA:
 
-All 8 of Andi's recent patches are in numactl-2.0.8-rc3.tar.gz
-  (ftp://oss.sgi.com/www/projects/libnuma/download/)
+	https://events.linuxfoundation.org/events/lsfmm-summit
+	https://events.linuxfoundation.org/events/collaboration-summit/
 
-2.0.8-rc3
-- 111214 Add "same" nodemask alias to numactl (Andi Kleen)
-- 111214 Add constructors for numa_init/exit (Andi Kleen)
-- 111214 Add use of glibc syscall stub where possible (Andi Kleen)
-- 111214 Fix regress1 to show all the problems before exiting (Andi Kleen)
-- 111214 Add IO affinity support (Andi Kleen)
-- 111214 Clean regression test temp files (Andi Kleen)
-- 111214 Add an option to memhog to disable transparent huge pages (Andi Kleen)
-- 111214 Fix the test suite on systems that force THP, disable them (Andi Kleen)
+We'd therefore like to issue a call for agenda proposals that are
+suitable for cross-track discussion as well as more technical subjects
+for discussion in the breakout sessions.
 
-Andi welcomes further testing.
+1) Suggestions for agenda topics should be sent before February 5th
+2012 to:
 
--Cliff
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651) 683-3824
+lsf-pc@lists.linux-foundation.org
+
+and optionally cc the Linux list which would be most interested in it:
+
+SCSI: linux-scsi@vger.kernel.org
+FS: linux-fsdevel@vger.kernel.org
+MM: linux-mm@kvack.org
+
+Please remember to tag your subject with [LSF/MM TOPIC] to make it
+easier to track. Agenda topics and attendees will be selected by the
+programme committee, but the final agenda will be formed by consensus
+of the attendees on the day.
+
+We'll try to cap attendance at around 25-30 per track to facilitate
+discussions although the final numbers will depend on the room sizes at
+the venue.
+
+2) Requests to attend should be sent to:
+
+lsf-pc@lists.linux-foundation.org
+
+please summarize what expertise you will bring to the meeting, and what
+you'd like to discuss.  please also tag your email with [ATTEND] so
+there's less chance of it getting lost in the large mail pile.
+
+Presentations are allowed to guide discussion, but are strongly
+discouraged.  There will be no recording or audio bridge, however
+written minutes will be published as in previous years:
+
+2011:
+
+http://lwn.net/Articles/436871/
+http://lwn.net/Articles/437066/
+
+2010:
+http://lwn.net/Articles/399148/
+http://lwn.net/Articles/399313/
+http://lwn.net/Articles/400589/
+
+2009:
+http://lwn.net/Articles/327601/
+http://lwn.net/Articles/327740/
+http://lwn.net/Articles/328347/
+
+Prior years:
+http://www.usenix.org/events/lsf08/tech/lsf08sums.pdf
+http://www.usenix.org/publications/login/2007-06/openpdfs/lsf07sums.pdf
+
+3) If you have feedback on last year's meeting that we can use to
+improve this year's, please also send that to:
+
+lsf-pc@lists.linux-foundation.org
+
+Thank you on behalf of the Program Committee:
+
+Storage
+
+Jens Axboe
+James Bottomley
+Vivek Goyal
+Dan Williams
+
+Filesystems
+
+Trond Myklebust
+Chris Mason
+Christoph Hellwig
+Theodore Ts'o
+Mingming Cao
+Jan Kara
+Joel Becker
+
+MM
+
+Andrea Arcangeli
+Hugh Dickins
+Mel Gorman
