@@ -1,64 +1,35 @@
-From: Ananya Muddukrishna <ananya@kth.se>
-Subject: Re: MPOL_INTERLEAVE page-wise binding dump
-Date: Thu, 22 Dec 2011 21:52:03 +0100
-Message-ID: <20111222215203.5657d16f@aniX201>
-References: <loom.20111222T180015-444@post.gmane.org>
-	<20111222195808.GE11715@one.firstfloor.org>
+From: Andi Kleen <ak@linux.intel.com>
+Subject: Re: Where can I get the git tree for linux numa userland tool?
+Date: Sun, 1 Jan 2012 22:31:30 -0800
+Message-ID: <20120102063130.GA2965@alboin.amr.corp.intel.com>
+References: <CAPxxNQnpEyzexU26iQNQgXG8m8COekL1yrme4y21dB0z3m+weg@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20111222195808.GE11715@one.firstfloor.org>
+Content-Disposition: inline
+In-Reply-To: <CAPxxNQnpEyzexU26iQNQgXG8m8COekL1yrme4y21dB0z3m+weg@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: Andi Kleen <andi@firstfloor.org>
-Cc: linux-numa@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: Ryan Wang <openspace.wang@gmail.com>
+Cc: cpw@sgi.com, linux-numa@vger.kernel.org
 
-
-Hi,
-
-> On Thu, 22 Dec 2011 20:58:08 +0100
-> Andi Kleen <andi@firstfloor.org> wrote:
-
-> On Thu, Dec 22, 2011 at 05:12:41PM +0000, Ananya Muddukrishna wrote:
-> > Hi,
-> > 
-> > Is there an inexpensive way to determine 
-> > which pages (virtual addresses) 
-> > are bound to which NUMA nodes when 
-> > using MPOL_INTERLEAVE or MPOL_BIND 
-> > with a given set of nodes? 
+On Thu, Dec 29, 2011 at 12:46:07PM +0800, Ryan Wang wrote:
+> Sorry to trouble you!
 > 
+> I'm new to linux numa, and I want to reach the git tree
+> for the latest code.
 > 
-> get_mempolicy MPOL_F_ADDR|MPOL_F_NODE
-> 
+> Will you please give me some hits?
 
-Thanks! I will check this out and get back. I hope this returns the
-affinity as a page-to-node map.
+numactl is currently not maintained in a official git tree
+(I tend to keep a private one for my patches),
+but maintained old style with patches only.
 
-> > 
-> > I want to implement a strict 
-> > round-robin based interleaving 
-> > policy based on MPOL_INTERLEAVE. 
-> 
-> What's the rationale?
+The releases and RCs can be downloaded from
+http://oss.sgi.com/projects/libnuma/
 
-The rationale relates to scheduling tasks (OpenMP and the like) with
-page affinity in a user-level runtime system (work-crew threading
-model).
+As for having a git tree: I think it would be a good idea,
+but it would be Cliff's choice as he is the maintainer.
 
-The runtime system allocates memory pages in a deterministic way using
-mbind and from then on, schedules tasks such that accesses to task
-operated pages (affinity) do not incur large NUMA overheads. I am
-thinking of using mlock so that swapin_readahead does not affect the
-affinity of runtime-allocated pages. The first-touch policy is not of
-much help since the allocated memory is initialized before tasks are
-scheduled. 
-
-> 
-> 
-> -Andi
-> -- 
-> ak@linux.intel.com -- Speaking for myself only.
-
--- Ananya 
+-Andi
