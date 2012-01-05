@@ -1,35 +1,34 @@
-From: Andi Kleen <ak@linux.intel.com>
-Subject: Re: Where can I get the git tree for linux numa userland tool?
-Date: Sun, 1 Jan 2012 22:31:30 -0800
-Message-ID: <20120102063130.GA2965@alboin.amr.corp.intel.com>
-References: <CAPxxNQnpEyzexU26iQNQgXG8m8COekL1yrme4y21dB0z3m+weg@mail.gmail.com>
+From: Ananya Muddukrishna <ananya@kth.se>
+Subject: =?utf-8?b?bnVtYV9hbGxvY19pbnRlcmxlYXZlZA==?= and expectation of round-robin allocation
+Date: Thu, 5 Jan 2012 09:31:00 +0000 (UTC)
+Message-ID: <loom.20120105T101458-346@post.gmane.org>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <CAPxxNQnpEyzexU26iQNQgXG8m8COekL1yrme4y21dB0z3m+weg@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Ryan Wang <openspace.wang@gmail.com>
-Cc: cpw@sgi.com, linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-On Thu, Dec 29, 2011 at 12:46:07PM +0800, Ryan Wang wrote:
-> Sorry to trouble you!
-> 
-> I'm new to linux numa, and I want to reach the git tree
-> for the latest code.
-> 
-> Will you please give me some hits?
+Hi,
 
-numactl is currently not maintained in a official git tree
-(I tend to keep a private one for my patches),
-but maintained old style with patches only.
+I am using numactl-2.0.8-rc3 on a large server machine with 8 NUMA nodes and 
+8Gbyte of memory per node.
 
-The releases and RCs can be downloaded from
-http://oss.sgi.com/projects/libnuma/
+I ran a test application compiled using numactl-2.0.8-rc3/test/tshared.c. I 
+understand that this piece of code allocates memory pages as interleaved on all 
+numa nodes. Later the application gets the memory policy 
+(MPOL_F_NODE|MPOL_F_ADDR) for the pages allocated and prints out deviations from 
+round-robin allocation if any.
 
-As for having a git tree: I think it would be a good idea,
-but it would be Cliff's choice as he is the maintainer.
+In my tests I find a huge bias and deviation from the expected round-robin 
+allocation. Around 90% of the pages are allocated on node#0. I tried 
+numa_set_strict(1) but numa_alloc_interleaved does not honor this flag in 
+agreement with the documentation.
 
--Andi
+Please explain this behavior to me. Must I patch numactl to enforce round-robin 
+strictness?
+
+Thanks!
+-- Ananya
+
