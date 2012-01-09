@@ -1,34 +1,33 @@
-From: Petr Holasek <pholasek@redhat.com>
-Subject: [PATCH] Makefile: install all available man pages
-Date: Fri, 06 Jan 2012 09:38:53 -0500 (EST)
-Message-ID: <3d1494e9-1997-4fd9-bdba-8020e1f1eea6@zmail15.collab.prod.int.phx2.redhat.com>
-References: <36c3f964-bfa2-4840-8231-da19eccd99df@zmail15.collab.prod.int.phx2.redhat.com>
+From: Ananya Muddukrishna <ananya@kth.se>
+Subject: How to make =?utf-8?b?Z2V0X21lbXBvbGljeQ==?= return a node id list for an address range?
+Date: Mon, 9 Jan 2012 09:09:30 +0000 (UTC)
+Message-ID: <loom.20120109T094056-260@post.gmane.org>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <36c3f964-bfa2-4840-8231-da19eccd99df@zmail15.collab.prod.int.phx2.redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: cpw@sgi.com
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-From: Petr Holasek <pholasek@redhat.com>
+Hi,
 
-Current Makefile doesn't install man pages migspeed, migratepages
-and numastat although they are in tarball.
+Given a range of virtual addresses (begin and end) which are allocated using 
+MPOL_INTERLEAVE, is there a quick way to know how this range is mapped to 
+different NUMA nodes? In particular, I would like to have a weighted node-id 
+list, where each node id in the list indicates how many address (or pages) are 
+mapped to it, similar to what is seen in /proc/<proc_id>/numa_maps.
 
---
---- Makefile.orig	2012-01-04 12:34:48.644982374 +0100
-+++ Makefile	2012-01-06 14:19:03.987233904 +0100
-@@ -147,7 +147,10 @@ install: numactl migratepages migspeed n
- 	install -m 0755 numademo ${prefix}/bin
- 	install -m 0755 memhog ${prefix}/bin
- 	mkdir -p ${prefix}/share/man/man2 ${prefix}/share/man/man8 ${prefix}/share/man/man3
-+	install -m 0644 migspeed.8 ${prefix}/share/man/man8
-+	install -m 0644 migratepages.8 ${prefix}/share/man/man8
- 	install -m 0644 numactl.8 ${prefix}/share/man/man8
-+	install -m 0644 numastat.8 ${prefix}/share/man/man8
- 	install -m 0644 numa.3 ${prefix}/share/man/man3
- 	( cd ${prefix}/share/man/man3 ; for i in $$(./manlinks) ; do ln -sf numa.3 $$i.3 ; done )
- 	mkdir -p ${libdir}
+I am thinking of doing this by using get_mempolicy(MPOL_F_NODE|MPOL_F_ADDR) for 
+every address in the range. This can be optimized for full correctness if I know 
+the starting address of all pages contained in the range. Can you give me some 
+tips on how to obtain that?
+
+Thank you!
+Best regards,
+Ananya
+
+
+
+
+
