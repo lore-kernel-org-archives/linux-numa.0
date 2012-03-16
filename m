@@ -1,62 +1,43 @@
-From: Ajay Anandan <ajaydarez@gmail.com>
-Subject: Libnuma: Memory allocation problem
-Date: Thu, 23 Feb 2012 13:50:15 -0700
-Message-ID: <CAHN9mi1_=sStk13fm_-YseQTjHbCuijGFOQ20EKxMFEBT-4DqA@mail.gmail.com>
-Mime-Version: 1.0
+From: Andrea Arcangeli <aarcange@redhat.com>
+Subject: [PATCH] numa_emulation: fix cpumask_of_node()
+Date: Fri, 16 Mar 2012 20:28:11 +0100
+Message-ID: <1331926091-22548-2-git-send-email-aarcange@redhat.com>
+References: <1331926091-22548-1-git-send-email-aarcange@redhat.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=gamma;
-        h=mime-version:date:message-id:subject:from:to:content-type;
-        bh=r5V3Nf0sLe0EiRmh6UtE6FmlkPSYlgjigwOSS/bXDGY=;
-        b=ShVhK3agI3UyaMQhspXKrrMDJeU6wgto48SLbzfg8vfbZh/AgC9oFKuDvLa/GozpPO
-         n3JYsVOfh4rRrqjgH3Hnl27dCQE1NnSbGHqhkyubzvXUIKkycirkjjbtxeia2U1Yik10
-         4V3z7VCn8OowUypbSNyn0gcOE+6vhOZZZS1sQ=
+In-Reply-To: <1331926091-22548-1-git-send-email-aarcange@redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: linux-mm@kvack.org, linux-numa@vger.kernel.org
+Cc: Andi Kleen <andi@firstfloor.org>, Johannes Weiner <jweiner@redhat.com>, Andrew Morton <akpm@linux-foundation.org>
 
-Hi,
-I am trying to allocate memory in my NUMA-compatible AMD opteron
-machine using the numa_alloc_onnode.  I am getting a Memory not
-available error (errno 12).  But the nodes have far more memory that
-what is being allocated.
+Without this fix the cpumask_of_node() for a fake=numa=2 is:
 
-I am trying to allocate a simple structure
+cpumask 0 ff
+cpumask 1 ff
 
-typedef struct
-{
-    int N;
-    int nz;
-    float *value;      /* scalar values */
-    int *index;     /* offsets */
-} sparseVector;
+with the fix it's correct and it's set to:
 
-using a for loop like this:
-    for(long int i=0; i<100000000; i++)
-    {
-        ret = alloc_onnode(sizeof(sparseVector) ,0, "niceee");
-        if(ret == NULL)
-        {
-                    fprintf (stderr, "Error during memory allocation.
- ErrNo:%d - %s\n Memory allocated %ld ",errno, strerror(errno),
-i*1000000);
-                    exit(0);
-        }
-    }
+cpumask 0 55
+cpumask 1 aa
 
-I am always getting an error once I allocate 1572264 bytes of memory.
-But the machine has 60 GB of ram and so each node roughly has 20 gb of
-ram.  This should be more than enough for allocating the memory that I
-need.  Also if I substitute the alloc_onnode with malloc, it allocates
-memory without any problems.
+Signed-off-by: Andrea Arcangeli <aarcange@redhat.com>
+---
+ arch/x86/mm/numa_emulation.c |    2 +-
+ 1 files changed, 1 insertions(+), 1 deletions(-)
 
-Please let me know what could be the cause of this problem.. Is there
-any kind of linux parameters that are limiting the total memory that
-can be allocated??
-
-I have been battling with this for a month now.  So please spare me
-some time and give me some suggestions if you can.
-
-Ajay.
+diff --git a/arch/x86/mm/numa_emulation.c b/arch/x86/mm/numa_emulation.c
+index 46db568..740b0a3 100644
+--- a/arch/x86/mm/numa_emulation.c
++++ b/arch/x86/mm/numa_emulation.c
+@@ -60,7 +60,7 @@ static int __init emu_setup_memblk(struct numa_meminfo *ei,
+ 	eb->nid = nid;
+ 
+ 	if (emu_nid_to_phys[nid] == NUMA_NO_NODE)
+-		emu_nid_to_phys[nid] = pb->nid;
++		emu_nid_to_phys[nid] = nid;
+ 
+ 	pb->start += size;
+ 	if (pb->start >= pb->end) {
