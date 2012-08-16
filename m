@@ -1,7 +1,7 @@
 From: Petr Holasek <pholasek@redhat.com>
-Subject: [PATCH 7/7] libnuma: no warnings when there are holes in numbering of nodes
-Date: Thu, 16 Aug 2012 17:16:36 +0200
-Message-ID: <1345130196-24180-8-git-send-email-pholasek@redhat.com>
+Subject: [PATCH 6/7] libnuma: removed unused bufferlen variable
+Date: Thu, 16 Aug 2012 17:16:35 +0200
+Message-ID: <1345130196-24180-7-git-send-email-pholasek@redhat.com>
 References: <1345130196-24180-1-git-send-email-pholasek@redhat.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <1345130196-24180-1-git-send-email-pholasek@redhat.com>
@@ -13,26 +13,31 @@ Content-Transfer-Encoding: 7bit
 To: Cliff Wickman <cpw@sgi.com>
 Cc: linux-numa@vger.kernel.org, Anton Arapov <anton@redhat.com>, Petr Holasek <pholasek@redhat.com>
 
-Some machines don't even export their 0th node to acpi tables when there
-is no memory installed. This patch removes warning in such cases.
-
 Signed-off-by: Petr Holasek <pholasek@redhat.com>
 ---
- numactl-2.0.8-rc4/distance.c | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ numactl-2.0.8-rc4/libnuma.c | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
 
-diff --git a/numactl-2.0.8-rc4/distance.c b/numactl-2.0.8-rc4/distance.c
-index 2b48f97..4a26972 100755
---- a/numactl-2.0.8-rc4/distance.c
-+++ b/numactl-2.0.8-rc4/distance.c
-@@ -64,7 +64,7 @@ static int read_distance_table(void)
- 		sprintf(fn, "/sys/devices/system/node/node%d/distance", nd);
- 		dfh = fopen(fn, "r");
- 		if (!dfh) {
--			if (errno == ENOENT && nd > 0)
-+			if (errno == ENOENT)
- 				err = 0;
- 			if (!err && nd<maxnode)
- 				continue;
+diff --git a/numactl-2.0.8-rc4/libnuma.c b/numactl-2.0.8-rc4/libnuma.c
+index 9c9a1de..a319bcc 100755
+--- a/numactl-2.0.8-rc4/libnuma.c
++++ b/numactl-2.0.8-rc4/libnuma.c
+@@ -1320,7 +1320,7 @@ __asm__(".symver numa_node_to_cpus_v1,numa_node_to_cpus@libnuma_1.1");
+ int
+ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ {
+-	int err = 0, bufferlen;
++	int err = 0;
+ 	int nnodes = numa_max_node();
+ 	char fn[64], *line = NULL;
+ 	FILE *f; 
+@@ -1330,7 +1330,6 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ 	if (!node_cpu_mask_v2)
+ 		init_node_cpu_mask_v2();
+ 
+-	bufferlen = numa_bitmask_nbytes(buffer);
+ 	if (node > nnodes) {
+ 		errno = ERANGE;
+ 		return -1;
 -- 
 1.7.11.4
