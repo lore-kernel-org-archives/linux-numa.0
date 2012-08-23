@@ -1,7 +1,7 @@
 From: Petr Holasek <pholasek@redhat.com>
-Subject: [PATCH v2 1/7] libnuma: Fix calculation of maxconfiguredcpu
-Date: Thu, 23 Aug 2012 18:01:53 +0200
-Message-ID: <1345737719-11433-2-git-send-email-pholasek@redhat.com>
+Subject: [PATCH v2 7/7] libnuma: no warnings when there are holes in numbering of nodes
+Date: Thu, 23 Aug 2012 18:01:59 +0200
+Message-ID: <1345737719-11433-8-git-send-email-pholasek@redhat.com>
 References: <1345737719-11433-1-git-send-email-pholasek@redhat.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
 In-Reply-To: <1345737719-11433-1-git-send-email-pholasek@redhat.com>
@@ -11,62 +11,28 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
 To: Cliff Wickman <cpw@sgi.com>
-Cc: linux-numa@vger.kernel.org, Andi Kleen <andi@firstfloor.org>, Anton Arapov <anton@redhat.com>, Petr Holasek <pholasek@redhat.com>, "Mark A. Grondona" <mgrondona@llnl.gov>
+Cc: linux-numa@vger.kernel.org, Andi Kleen <andi@firstfloor.org>, Anton Arapov <anton@redhat.com>, Petr Holasek <pholasek@redhat.com>
 
-The value for maxconfiguredcpu was calculated in set_configured_cpus()
-by walking the directory in /sys/devices/system/cpu and counting the
-entries that begin with "cpu". However, in RHEL6 this ends up making
-the cpu count off by two, because there are two directories "cpufreq"
-and "cpuidle" that also get counted.
+Some machines don't even export their 0th node to acpi tables when there
+is no memory installed. This patch removes warning in such cases.
 
-Instead of this overly complex and brittle method, just use sysconf(3)
-with _SC_NPROCESSORS_CONF to get the maxconfiguredcpu value. This
-was already the fallback method, and seems much less prone to future
-failures than other possible methods.
-
-Signed-off-by: Mark A. Grondona <mgrondona@llnl.gov>
 Signed-off-by: Petr Holasek <pholasek@redhat.com>
 ---
- libnuma.c | 27 +++------------------------
- 1 file changed, 3 insertions(+), 24 deletions(-)
+ distance.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
 
-diff --git a/libnuma.c b/libnuma.c
-index cc4db0a..302843e 100755
---- a/libnuma.c
-+++ b/libnuma.c
-@@ -557,30 +557,9 @@ set_numa_max_cpu(void)
- static void
- set_configured_cpus(void)
- {
--	char		*dirnamep = "/sys/devices/system/cpu";
--	struct dirent	*dirent;
--	DIR		*dir;
--	dir = opendir(dirnamep);
--
--	if (dir == NULL) {
--		/* fall back to using the online cpu count */
--		maxconfiguredcpu = sysconf(_SC_NPROCESSORS_CONF) - 1;
--		return;
--	}
--	while ((dirent = readdir(dir)) != 0) {
--		if (dirent->d_type == DT_DIR
--		    && !strncmp("cpu", dirent->d_name, 3)) {
--			long cpu = strtol(dirent->d_name + 3, NULL, 10);
--
--			if (cpu < INT_MAX && cpu > maxconfiguredcpu)
--				maxconfiguredcpu = cpu;
--		}
--	}
--	closedir(dir);
--	if (maxconfiguredcpu < 0) {
--		/* fall back to using the online cpu count */
--		maxconfiguredcpu = sysconf(_SC_NPROCESSORS_CONF) - 1;
--	}
-+	maxconfiguredcpu = sysconf(_SC_NPROCESSORS_CONF) - 1;
-+	if (maxconfiguredcpu == -1)
-+		numa_error("sysconf(NPROCESSORS_CONF) failed.\n");
- }
- 
- /*
+diff --git a/distance.c b/distance.c
+index 2b48f97..4a26972 100755
+--- a/distance.c
++++ b/distance.c
+@@ -64,7 +64,7 @@ static int read_distance_table(void)
+ 		sprintf(fn, "/sys/devices/system/node/node%d/distance", nd);
+ 		dfh = fopen(fn, "r");
+ 		if (!dfh) {
+-			if (errno == ENOENT && nd > 0)
++			if (errno == ENOENT)
+ 				err = 0;
+ 			if (!err && nd<maxnode)
+ 				continue;
 -- 
 1.7.11.4
