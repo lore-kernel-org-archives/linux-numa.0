@@ -1,58 +1,70 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: Re: [PATCH 0/7] couple of numactl-2.0.8-rc4 bugfixes and interface
-Date: Mon, 27 Aug 2012 07:20:23 -0500
-Message-ID: <20120827122023.GA7290@sgi.com>
-References: <1345130196-24180-1-git-send-email-pholasek@redhat.com>
+From: Tang Chen <tangchen@cn.fujitsu.com>
+Subject: [BUG] Failed to online cpu on a hot-added NUMA node.
+Date: Mon, 10 Sep 2012 18:31:52 +0800
+Message-ID: <504DC198.6080602@cn.fujitsu.com>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <1345130196-24180-1-git-send-email-pholasek@redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Petr Holasek <pholasek@redhat.com>
-Cc: linux-numa@vger.kernel.org, Anton Arapov <anton@redhat.com>
+Content-Type: text/plain; charset="us-ascii"; format="flowed"
+To: linux-kernel@vger.kernel.org, x86@kernel.org, linux-numa@vger.kernel.org
+Cc: Wen Congyang <wency@cn.fujitsu.com>
 
-Hi Petr,
+Hi,
 
-All your patches are now in numactl-2.0.8-rc5.tar.gz
+When I hot add a node, all the cpus on it are offline.
+When I online one of them, I got the following error message.
 
-Available at ftp://oss.sgi.com/www/projects/libnuma/download/
+[  762.759364] Call Trace:
+[  762.759371]  [<ffffffff8106ec2f>] warn_slowpath_common+0x7f/0xc0
+[  762.759374]  [<ffffffff8106ec8a>] warn_slowpath_null+0x1a/0x20
+[  762.759377]  [<ffffffff810b463b>] init_sched_groups_power+0xcb/0xd0
+[  762.759380]  [<ffffffff810b49fc>] build_sched_domains+0x3bc/0x6a0
+[  762.759387]  [<ffffffff810e2e73>] ? __lock_release+0x133/0x1a0
+[  762.759390]  [<ffffffff810b51f7>] partition_sched_domains+0x347/0x530
+[  762.759393]  [<ffffffff810b4ff2>] ? partition_sched_domains+0x142/0x530
+[  762.759399]  [<ffffffff81102bd3>] cpuset_update_active_cpus+0x83/0x90
+[  762.759402]  [<ffffffff810b5418>] cpuset_cpu_active+0x38/0x70
+[  762.759411]  [<ffffffff81681167>] notifier_call_chain+0x67/0x150
+[  762.759417]  [<ffffffff81670bff>] ? native_cpu_up+0x194/0x1c7
+[  762.759422]  [<ffffffff810a36be>] __raw_notifier_call_chain+0xe/0x10
+[  762.759426]  [<ffffffff81072d70>] __cpu_notify+0x20/0x40
+[  762.759430]  [<ffffffff81672af7>] _cpu_up+0xfc/0x144
+[  762.759433]  [<ffffffff81672c12>] cpu_up+0xd3/0xe6
+[  762.759439]  [<ffffffff81662a1c>] store_online+0x9c/0xd0
+[  762.759447]  [<ffffffff81441f80>] dev_attr_store+0x20/0x30
+[  762.759454]  [<ffffffff812547a3>] sysfs_write_file+0xa3/0x100
+[  762.759462]  [<ffffffff811d62a0>] vfs_write+0xd0/0x1a0
+[  762.759465]  [<ffffffff811d6474>] sys_write+0x54/0xa0
+[  762.759471]  [<ffffffff81686269>] system_call_fastpath+0x16/0x1b
+[  762.759473] ---[ end trace 75068e651299460b ]---
+[  762.759493] BUG: unable to handle kernel NULL pointer dereference at 
+0000000000000018
 
-They work fine in my 'make test' on several machines.
 
-Thanks.
--Cliff
+In init_sched_groups_power(), we got a NULL pointer sg, which should
+have been initialized in build_overlap_sched_groups().
 
-On Thu, Aug 16, 2012 at 05:16:29PM +0200, Petr Holasek wrote:
-> This patchset fixes a few bugs in numactl and introduce new interface
-> for parsing of cpustrings.
-> 
-> Petr Holasek (7):
->   libnuma: Fix calculation of maxconfiguredcpu
->   libnuma: do not recalculate maxconfiguredcpu
->   libnuma: numa_num_possible_cpus symbol is exported from the library
->   libnuma: introduced _all versions of numa_parse_{cpu,node}string()
->   libnuma: numa_parse_cpustring and similar should take a const char*
->     parameter
->   libnuma: removed unused bufferlen variable
->   libnuma: no warnings when there are holes in numbering of nodes
-> 
->  numactl-2.0.8-rc4/affinity.c        |  17 ++---
->  numactl-2.0.8-rc4/affinity.h        |   2 +-
->  numactl-2.0.8-rc4/distance.c        |   2 +-
->  numactl-2.0.8-rc4/libnuma.c         | 131 ++++++++++++++++++++++--------------
->  numactl-2.0.8-rc4/numa.3            |  18 ++++-
->  numactl-2.0.8-rc4/numa.h            |  12 +++-
->  numactl-2.0.8-rc4/versions.ldscript |   3 +
->  7 files changed, 120 insertions(+), 65 deletions(-)
-> 
-> -- 
-> 1.7.11.4
+In build_overlap_sched_groups(),
+     cpumask_copy(sg_span, sched_domain_span(child));
 
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651) 683-3824
+the new cpu is not set in sched_domain_span(child). It should be set in
+build_sched_domain(),
+     cpumask_and(sched_domain_span(sd), cpu_map, tl->mask(cpu));
+
+But on NUMA topology level, the cpus' masks on the new node is not set
+in array sched_domains_numa_masks when they are hot added, which means
+they are not set in tl->mask(cpu).
+
+Should we set the hot added cpu masks in sched_domains_numa_masks when
+they are onlined ?
+
+If I want to fix this, do I need to add a new notifier to the notify
+chain ?
+
+Thanks. :)
+
+
+
+
