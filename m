@@ -1,45 +1,37 @@
-From: Peter Zijlstra <peterz@infradead.org>
-Subject: Re: [PATCH] Do not use cpu_to_node() to find an offlined cpu's node.
-Date: Fri, 19 Oct 2012 13:18:04 +0200
-Message-ID: <1350645484.30157.3.camel@twins>
-References: <1349665183-11718-1-git-send-email-tangchen@cn.fujitsu.com>
-	 <1349780256.7880.12.camel@twins>
-	 <alpine.DEB.2.00.1210091328030.32588@chino.kir.corp.google.com>
-	 <1349815676.7880.85.camel@twins>
-	 <alpine.DEB.2.00.1210091617260.10143@chino.kir.corp.google.com>
-	 <1349860216.7880.105.camel@twins>
-	 <alpine.DEB.2.00.1210101324000.28583@chino.kir.corp.google.com>
-	 <20121010133709.7eaefcdb.akpm@linux-foundation.org>
-	 <alpine.DEB.2.00.1210101351050.31237@chino.kir.corp.google.com>
-	 <alpine.DEB.2.00.1210171749150.20813@chino.kir.corp.google.com>
-	 <507F6EB3.7030705@cn.fujitsu.com>
-	 <alpine.DEB.2.00.1210172027210.32271@chino.kir.corp.google.com>
+From: Jon Stanley <jonstanley@gmail.com>
+Subject: numactl using it's own affinity to determine CPU set
+Date: Mon, 22 Oct 2012 15:35:42 -0400
+Message-ID: <CALY6xnjEHtoTjiPU=jTDSppKkYdCqZMC-tnNYYf54zbMzhZeTQ@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <alpine.DEB.2.00.1210172027210.32271@chino.kir.corp.google.com>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=20120113;
+        h=mime-version:from:date:message-id:subject:to:content-type;
+        bh=p9WLAPWCHcOGWyUcx7Zj056v0QWMwkiWR15ITQ735hI=;
+        b=JyJ6rBiV4ZF4beibNe4gXaJpkqpqLVzPvG6I/1npOQLi/dKlVF01atjg1GxpL7raYk
+         9jzNC/wWyRGO4fg6Q/LF3SZJOtvrNII4+QJxOE95r+YhQN2O7b7XYKhlJX67bG+v4OZ+
+         iYZe0apAlnz0jhRtVzJSRboMW3jA04VvBP10wFonRCG/niqLHlH1z8mVa1mMaV/lRaXD
+         vEi41JKwmYtYp05OKHOO0E710UKIOCyJ+dgVQOu+MR8oTWvLkuL6ibzzFBUPSXGmahDM
+         p8+uRsaoygr8BUg/U1hMRkLTy3YcfCm+W7/aarb9fsJk10GcAPm8Pzp99OMrkDqTo5cF
+         QxEg==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: David Rientjes <rientjes@google.com>
-Cc: Tang Chen <tangchen@cn.fujitsu.com>, Andrew Morton <akpm@linux-foundation.org>, mingo@redhat.com, miaox@cn.fujitsu.com, wency@cn.fujitsu.com, linux-kernel@vger.kernel.org, linux-numa@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org, pholasek@redhat.com
 
-On Wed, 2012-10-17 at 20:29 -0700, David Rientjes wrote:
-> 
-> Ok, thanks for the update.  I agree that we should be clearing the mapping 
-> at node hot-remove since any cpu that would subsequently get onlined and 
-> assume one of the previous cpu's ids is not guaranteed to have the same 
-> affinity.
+If you set the affinity of your shell to be a subset of the available
+CPUs, and then attempt to use numactl to bind to something that is not
+in that affinity mask, the attempt will fail. I thought that this was
+fixed in the current numactl 2.0.8, but it doesn't seem to be.
 
-Would this mean we have to remap (and memcpy) per-cpu memory on
-node-plug?
+A simple reproducer on a 2-node 8-core system is as such:
 
-> I'm just really hoping that we don't touch the acpi code and that we can 
-> remove both cpu_hotplug-unmap-cpu2node-when-the-cpu-is-hotremoved.patch 
-> and cpu_hotplug-unmap-cpu2node-when-the-cpu-is-hotremoved-fix.patch from 
-> -mm.
+$ numactl --physcpubind=5 ls
+<see directory goodness>
+$ taskset -p f $$
+$ numactl --physcpubind=5 ls
+libnuma: Warning: cpu argument 5 is out of range
+<snip>
 
-Yeah, none of this should be anywhere near ACPI, its got nothing to do
-with ACPI. Furthermore it should be be same across all archs, not just
-be weird and wonderful for x86.
-
+Let me know if more info is required.
