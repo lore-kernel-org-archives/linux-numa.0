@@ -1,32 +1,42 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: How does numa_parse_nodestring +0-1 works/should work
-Date: Thu, 16 May 2013 14:11:26 +0200
-Message-ID: <20130516121126.GI17814@two.firstfloor.org>
+From: Andreas Mueller <andreas.mueller@asg.com>
+Subject: NUMA performance, optimal settings for multithreaded, memory mapped
+ file access
+Date: Wed, 22 May 2013 11:22:52 +0200
+Message-ID: <D6259D1CCF526540B1CB447E5F3BC39B1FD4923BBC@gechem8mail.asg.com>
 References: <D6259D1CCF526540B1CB447E5F3BC39B1FD4923BB1@gechem8mail.asg.com>
+ <20130516121126.GI17814@two.firstfloor.org>
 Mime-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 8BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <D6259D1CCF526540B1CB447E5F3BC39B1FD4923BB1@gechem8mail.asg.com>
+In-Reply-To: <20130516121126.GI17814@two.firstfloor.org>
+Content-Language: en-US
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Andreas Mueller <andreas.mueller@asg.com>
-Cc: "'linux-numa@vger.kernel.org'" <linux-numa@vger.kernel.org>
+To: "'linux-numa@vger.kernel.org'" <linux-numa@vger.kernel.org>
 
-On Thu, May 16, 2013 at 02:00:40PM +0200, Andreas Mueller wrote:
-> could someone please explain the behaviour of a nodestring "+0-1" or similar for numa_parse_nodestring?
-> 
-> According to the manual, "a leading + can be used to indicate that the node numbers in the list are relative to the task's cpuset".
-> 
-> What I expected and want to achieve is, that if a process was started on node 3, I will get a node mask of 3,4.
+Hello,
 
-cpuset refers to the cpusets in 
-http://man7.org/linux/man-pages/man7/cpuset.7.html
-You seem to think it refers to the plain task affinity, which is not the
-case.
+I have rather strange test results with different numa settings. My application uses multiple threads and (simplified) accesses data in a memory mapped file. I tried to find optimal settings and see the following effects with 40 threads (on a NUMA hardware with 8 nodes with 6 CPUs per node):
 
-In general generic relative NUMA policy descriptions would be nice
-(like in OpenMP4) but we only have them with cpusets currently.
+Independently of the number of assigned nodes, the runtime is nearly the same (25 +/- 3 seconds). The used CPU (showed in top) is nearly 100% * number of processors (e.g. 600% for one node up to 4000% for 8 nodes, here not 4800, because I use only 40 threads).
 
--andi
+The user CPU (measured with time) is around 1m20 (+/-5s). The system  CPU is 1m20 with 1 node and increases (3min for 2 nodes, 6min for 3 nodes etc. up to 15min for 8 nodes).
+So every gain with additional nodes/cpus is completely wasted in system CPU.
+
+I made some other tests with only CPU assignments. If I assign only 1 CPU, the test needs 47s. Optimum is reached at 4 CPUs (on 2 different nodes) with 16s. This is even much better than any of the results where I limited to 1, 2, ... or 8 nodes.
+
+The system is a SUSE Linux Enterprise Server 11 SP1 with kernel 2.6.32.12.
+
+I will not exclude any problems in our application or my test constellation, but we have some background in optimizing it for multithreading and had good scaling results on non-NUMA hardware.
+
+It seems to me that either scheduling or memory access (esp. to memory mapped files) does not really scale in the (this?) kernel.
+Could pthread mutexes be the problem (scaling bad on NUMA) or rather some internal kernel mutexes when accessing memory that is located on another node?
+
+Has anyone similar effects and/or some hints that could improve the situation? Are there better NUMA optimized kernels available (for Suse or Red hat Enterprise Linux)?
+
+Thank you in advance!
+
+Regards,
+Andreas
+
