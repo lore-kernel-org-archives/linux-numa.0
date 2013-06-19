@@ -1,42 +1,57 @@
-From: Andreas Mueller <andreas.mueller@asg.com>
-Subject: NUMA performance, optimal settings for multithreaded, memory mapped
- file access
-Date: Wed, 22 May 2013 11:22:52 +0200
-Message-ID: <D6259D1CCF526540B1CB447E5F3BC39B1FD4923BBC@gechem8mail.asg.com>
-References: <D6259D1CCF526540B1CB447E5F3BC39B1FD4923BB1@gechem8mail.asg.com>
- <20130516121126.GI17814@two.firstfloor.org>
+From: Ian Wienand <ian@wienand.org>
+Subject: [PATCH] Fix segfault in read_distance_table when no NUMA
+Date: Wed, 19 Jun 2013 21:56:08 +1000
+Message-ID: <20130619115608.GA30133@gmail.com>
 Mime-Version: 1.0
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 8BIT
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20130516121126.GI17814@two.firstfloor.org>
-Content-Language: en-US
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=wienand.org; s=wienand;
+        h=date:from:to:cc:subject:message-id:mime-version:content-type
+         :content-disposition:user-agent;
+        bh=mF6uni0F096S/TgC2+ldF2NcsbxTuPLSLrnrFWq8hzc=;
+        b=auZIsGV5mXe/g2LsQsMUGQ4Lw2i+yotAODl9YNZb4CdEtolW1TFgCLdJlhQpj452+L
+         W9PRjN6CfoR4AVrRWC42H36H23NsS9uFA3RoYsj7NJPogmKGWxvACJ8W2mybK9bqY9Uw
+         qVlh3eBG8824thclKG5hz5L5yvvAWYYgyvH58=
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-To: "'linux-numa@vger.kernel.org'" <linux-numa@vger.kernel.org>
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
+Cc: 712692@bugs.debian.org
 
-Hello,
+Hi
 
-I have rather strange test results with different numa settings. My application uses multiple threads and (simplified) accesses data in a memory mapped file. I tried to find optimal settings and see the following effects with 40 threads (on a NUMA hardware with 8 nodes with 6 CPUs per node):
+Debian bug #712692 reported a segfault on systems with no numa info.
+In this case, read_distance_table would exit with "0" which was not
+picked up as an error by numa_distance(), leading to a dereference of
+distance_table.
 
-Independently of the number of assigned nodes, the runtime is nearly the same (25 +/- 3 seconds). The used CPU (showed in top) is nearly 100% * number of processors (e.g. 600% for one node up to 4000% for 8 nodes, here not 4800, because I use only 40 threads).
+Signed-off-by: Ian Wienand <ian@wienand.org>
+---
+ distance.c |    4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
 
-The user CPU (measured with time) is around 1m20 (+/-5s). The system  CPU is 1m20 with 1 node and increases (3min for 2 nodes, 6min for 3 nodes etc. up to 15min for 8 nodes).
-So every gain with additional nodes/cpus is completely wasted in system CPU.
-
-I made some other tests with only CPU assignments. If I assign only 1 CPU, the test needs 47s. Optimum is reached at 4 CPUs (on 2 different nodes) with 16s. This is even much better than any of the results where I limited to 1, 2, ... or 8 nodes.
-
-The system is a SUSE Linux Enterprise Server 11 SP1 with kernel 2.6.32.12.
-
-I will not exclude any problems in our application or my test constellation, but we have some background in optimizing it for multithreading and had good scaling results on non-NUMA hardware.
-
-It seems to me that either scheduling or memory access (esp. to memory mapped files) does not really scale in the (this?) kernel.
-Could pthread mutexes be the problem (scaling bad on NUMA) or rather some internal kernel mutexes when accessing memory that is located on another node?
-
-Has anyone similar effects and/or some hints that could improve the situation? Are there better NUMA optimized kernels available (for Suse or Red hat Enterprise Linux)?
-
-Thank you in advance!
-
-Regards,
-Andreas
-
+diff --git a/distance.c b/distance.c
+index 4a26972..ec423c4 100755
+--- a/distance.c
++++ b/distance.c
+@@ -58,15 +58,13 @@ static int read_distance_table(void)
+ 	int *table = NULL;
+ 	int err = -1;
+ 
+-	for (nd = 0;; nd++) {
++	for (nd = 0; nd<maxnode; nd++) {
+ 		char fn[100];
+ 		FILE *dfh;
+ 		sprintf(fn, "/sys/devices/system/node/node%d/distance", nd);
+ 		dfh = fopen(fn, "r");
+ 		if (!dfh) {
+ 			if (errno == ENOENT)
+-				err = 0;
+-			if (!err && nd<maxnode)
+ 				continue;
+ 			else
+ 				break;
+-- 
+1.7.10.4
