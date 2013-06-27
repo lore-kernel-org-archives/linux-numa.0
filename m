@@ -1,13 +1,14 @@
 From: "Andrew J. Schorr" <aschorr@telemetry-investments.com>
 Subject: Re: memory leaks in numa_run_on_node
-Date: Wed, 26 Jun 2013 20:53:36 -0400
-Message-ID: <20130627005336.GA25022@ti119.telemetry-investments.com>
+Date: Wed, 26 Jun 2013 21:15:44 -0400
+Message-ID: <20130627011544.GA31742@ti119.telemetry-investments.com>
 References: <20130627000512.GA22273@ti119.telemetry-investments.com>
  <20130627003141.GJ6123@two.firstfloor.org>
+ <20130627005336.GA25022@ti119.telemetry-investments.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <20130627003141.GJ6123@two.firstfloor.org>
+In-Reply-To: <20130627005336.GA25022@ti119.telemetry-investments.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
@@ -15,45 +16,25 @@ Content-Transfer-Encoding: 7bit
 To: Andi Kleen <andi@firstfloor.org>
 Cc: linux-numa@vger.kernel.org
 
-Hi Andi,
-
-On Thu, Jun 27, 2013 at 02:31:41AM +0200, Andi Kleen wrote:
-> libnuma caches the node masks of CPUs. This is a global cache that
-> is bounded by the number of CPUs. It's not a leak that will grow
-> over time.
+On Wed, Jun 26, 2013 at 08:53:36PM -0400, Andrew J. Schorr wrote:
+> I tried calling set_mempolicy directly for this trivial case, but I get
+> EINVAL when I try:
 > 
-> So it's a false positive.
+>    {
+>       unsigned long mask = 1;
+>       set_mempolicy(MPOL_BIND, &mask, 1);
+>    }
+> 
+> Increasing the 3rd arg from 1 to 2 seems to solve the problem, but I cannot
+> understand why from "man 2 set_mempolicy".
 
-Thanks for the quick response, and sorry for the false bug report.
+In linux-3.6/mm/mempolicy.c:get_nodes(), maxnode is decremented immediately.  I
+cannot see from the man page why that is done, but it seems to explain the
+problem I found.  I guess this explains why libnuma.c:setpol adds 1 to the
+bitmask size.  But I still cannot see where this odd behavior is documented in
+the man page.  If anybody can enlighten me, I'd appreciate it.
 
-What's the proper forum for asking questions about how to use the API?
-The documentation is rather slender. :-)
+Perhaps this is why it is not recommended to use this API directly. :-)
 
-In particular, I'd like to know if this is valid code for binding the
-memory to node 0, regardless of the number of nodes on the system:
-
-   {
-      unsigned long mask = 1;
-      struct bitmask nodemask;
-
-      nodemask.size = 1;
-      nodemask.maskp = &mask;
-      numa_set_membind(&nodemask);
-   }
-
-I tried calling set_mempolicy directly for this trivial case, but I get
-EINVAL when I try:
-
-   {
-      unsigned long mask = 1;
-      set_mempolicy(MPOL_BIND, &mask, 1);
-   }
-
-Increasing the 3rd arg from 1 to 2 seems to solve the problem, but I cannot
-understand why from "man 2 set_mempolicy".
-
-Any guidance on these issues or pointers to where to find help would
-be appreciated.
-
-Thanks,
+Regards,
 Andy
