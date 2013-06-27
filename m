@@ -1,57 +1,74 @@
-From: Ian Wienand <ian@wienand.org>
-Subject: [PATCH] Fix segfault in read_distance_table when no NUMA
-Date: Wed, 19 Jun 2013 21:56:08 +1000
-Message-ID: <20130619115608.GA30133@gmail.com>
+From: "Andrew J. Schorr" <aschorr@telemetry-investments.com>
+Subject: memory leaks in numa_run_on_node
+Date: Wed, 26 Jun 2013 20:05:12 -0400
+Message-ID: <20130627000512.GA22273@ti119.telemetry-investments.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=wienand.org; s=wienand;
-        h=date:from:to:cc:subject:message-id:mime-version:content-type
-         :content-disposition:user-agent;
-        bh=mF6uni0F096S/TgC2+ldF2NcsbxTuPLSLrnrFWq8hzc=;
-        b=auZIsGV5mXe/g2LsQsMUGQ4Lw2i+yotAODl9YNZb4CdEtolW1TFgCLdJlhQpj452+L
-         W9PRjN6CfoR4AVrRWC42H36H23NsS9uFA3RoYsj7NJPogmKGWxvACJ8W2mybK9bqY9Uw
-         qVlh3eBG8824thclKG5hz5L5yvvAWYYgyvH58=
 Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
-Cc: 712692@bugs.debian.org
 
-Hi
+Hi,
 
-Debian bug #712692 reported a segfault on systems with no numa info.
-In this case, read_distance_table would exit with "0" which was not
-picked up as an error by numa_distance(), leading to a dereference of
-distance_table.
+According to valgrind, this trivial program has a bunch of memory leaks:
 
-Signed-off-by: Ian Wienand <ian@wienand.org>
----
- distance.c |    4 +---
- 1 file changed, 1 insertion(+), 3 deletions(-)
+bash$ cat numaleak.c 
+#include <numa.h>
 
-diff --git a/distance.c b/distance.c
-index 4a26972..ec423c4 100755
---- a/distance.c
-+++ b/distance.c
-@@ -58,15 +58,13 @@ static int read_distance_table(void)
- 	int *table = NULL;
- 	int err = -1;
- 
--	for (nd = 0;; nd++) {
-+	for (nd = 0; nd<maxnode; nd++) {
- 		char fn[100];
- 		FILE *dfh;
- 		sprintf(fn, "/sys/devices/system/node/node%d/distance", nd);
- 		dfh = fopen(fn, "r");
- 		if (!dfh) {
- 			if (errno == ENOENT)
--				err = 0;
--			if (!err && nd<maxnode)
- 				continue;
- 			else
- 				break;
--- 
-1.7.10.4
+int
+main(int argc, char **argv)
+{
+   numa_run_on_node(0);
+   return 0;
+}
+
+bash-4.2$ valgrind --leak-check=full --show-reachable=yes numaleak
+==17943== Memcheck, a memory error detector
+==17943== Copyright (C) 2002-2012, and GNU GPL'd, by Julian Seward et al.
+==17943== Using Valgrind-3.8.1 and LibVEX; rerun with -h for copyright info
+==17943== Command: numaleak
+==17943== 
+==17943== 
+==17943== HEAP SUMMARY:
+==17943==     in use at exit: 4,144 bytes in 3 blocks
+==17943==   total heap usage: 35 allocs, 32 frees, 74,720 bytes allocated
+==17943== 
+==17943== 16 bytes in 1 blocks are still reachable in loss record 1 of 3
+==17943==    at 0x4C2B78F: malloc (vg_replace_malloc.c:270)
+==17943==    by 0x4E36F55: numa_bitmask_alloc (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E38B2E: numa_node_to_cpus (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E39449: numa_run_on_node (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x40055A: main (numaleak.c:6)
+==17943== 
+==17943== 32 bytes in 1 blocks are still reachable in loss record 2 of 3
+==17943==    at 0x4C29A84: calloc (vg_replace_malloc.c:593)
+==17943==    by 0x4E36F72: numa_bitmask_alloc (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E38B2E: numa_node_to_cpus (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E39449: numa_run_on_node (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x40055A: main (numaleak.c:6)
+==17943== 
+==17943== 4,096 bytes in 1 blocks are still reachable in loss record 3 of 3
+==17943==    at 0x4C29A84: calloc (vg_replace_malloc.c:593)
+==17943==    by 0x4E38668: ??? (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E38B18: numa_node_to_cpus (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x4E39449: numa_run_on_node (in /usr/lib64/libnuma.so.1)
+==17943==    by 0x40055A: main (numaleak.c:6)
+==17943== 
+==17943== LEAK SUMMARY:
+==17943==    definitely lost: 0 bytes in 0 blocks
+==17943==    indirectly lost: 0 bytes in 0 blocks
+==17943==      possibly lost: 0 bytes in 0 blocks
+==17943==    still reachable: 4,144 bytes in 3 blocks
+==17943==         suppressed: 0 bytes in 0 blocks
+==17943== 
+==17943== For counts of detected and suppressed errors, rerun with: -v
+==17943== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 2 from 2)
+
+This is using version 2.0.8 of numactl on a Fedora 16 system.
+There are similar memory leaks in numa_run_on_node_mask().
+
+Regards,
+Andy
