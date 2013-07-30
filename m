@@ -1,147 +1,93 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: Re: [PATCH] Bring numastat up to revision 20130723
-Date: Fri, 26 Jul 2013 14:11:20 -0500
-Message-ID: <20130726191120.GA3477@sgi.com>
-References: <51F131D2.5020300@redhat.com>
+From: Petr Holasek <pholasek@redhat.com>
+Subject: [PATCH] numactl: man page and --help output fixes
+Date: Tue, 30 Jul 2013 13:47:14 +0200
+Message-ID: <20130730114713.GA1310@machinehead.brq.redhat.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <51F131D2.5020300@redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Bill Gray <bgray@redhat.com>
+To: Cliff Wickman <cpw@sgi.com>
 Cc: linux-numa@vger.kernel.org
 
+Hi Cliff,
 
-Thanks Bill.
-I added your patch.
+patch attached below fixes a few typos in numactl man page and adds short
+options to --help output.
 
+Regards,
+Petr H
 
-There have been only 2 patches since the release of 2.0.8 last October:
-this one, and the add of 1 prototype statement.
-These are now part of numactl-2.0.9-rc2.tar.gz on
-ftp://oss.sgi.com/www/projects/libnuma/download/
-
-I ran the regression tests successfully on ia64 and a large x86_64
-(though I did disable the regress-io test as it is known to fail).
-More testing is welcome.
-
-Even with so few changes I'll probably declare it as version 2.0.9 this
-fall.
-
--Cliff
-
-
-
-On Thu, Jul 25, 2013 at 10:10:26AM -0400, Bill Gray wrote:
->
-> This patch fixes issues (detailed below) in numastat.c and numastat.8,
-> and brings numastat up to revision 20130723.
->
-> numastat.8 |   18 +++++++-----------
-> numastat.c |    4 ++--
-> 2 files changed, 9 insertions(+), 13 deletions(-)
->
-> numastat.c:
-> - fix bug preventing correct static huge page quantities
-> - update version number
->
-> numastat.8:
-> - remove redundant "interleave hit" description
-> - remove extraneous leading spaces and blank lines
-> - enhance explanation of correct placement for "-s" option
->
-> Signed-off-by: Bill Gray <bgray@redhat.com>
->
->
-> diff -purN numactl-2.0.8-orig/numastat.8 numactl-2.0.8-new/numastat.8
-> --- numactl-2.0.8-orig/numastat.8	2012-10-11 16:52:25.000000000 -0400
-> +++ numactl-2.0.8-new/numastat.8	2013-07-24 17:54:36.570307058 -0400
-> @@ -36,26 +36,20 @@ on another node.
->  .LP
->  .B numa_foreign
->  is memory intended for this node, but actually allocated on some  
-> different node.  Each
-> - .I numa_foreign
-> +.I numa_foreign
->  has a
-> - .I numa_miss
-> -  on another node.
-> +.I numa_miss
-> +on another node.
->  .LP
->  .B interleave_hit
->  is interleaved memory successfully allocated on this node as intended.
->  .LP
-> -.B interleave_hit
-> -is the number of interleave policy allocations that were intended for a
-> -specific node and succeeded there.
-> -
->  .B local_node
->  is memory allocated on this node while a process was running on it.
->  .LP
-> -
->  .B other_node
->  is memory allocated on this node while a process was running on some  
-> other node.
->  .LP
-> -
->  Any supplied options or arguments with the \fBnumastat\fP command will
->  significantly change both the content and the format of the display.  
-> Specified
->  options will cause display units to change to megabytes of memory, and  
-> will
-> @@ -100,7 +94,10 @@ memory consumers are listed first.  With
->  sorted by the total column.  If the optional <node> argument is  
-> supplied, the
->  data will be sorted by the <node> column.  Note that <node> must follow 
-> the
->  \fB\-s\fP immediately with no intermediate white space (e.g., \fBnumastat
-> -\-s2\fP).
-> +\-s2\fP). Because \fB\-s\fP can allow an optional argument, it must  
-> always be
-> +the last option character in a compound option character string. For  
-> example,
-> +instead of \fBnumastat \-msc\fP (which probably will not work as you  
-> expect),
-> +use \fBnumastat \-mcs\fP
->  .TP
->  \fB\-v\fR
->  Make some reports more verbose.  In particular, process information for
-> @@ -139,7 +136,6 @@ NUMASTAT_WIDTH
->  \fI/sys/devices/system/node/node*/meminfo\fP
->  .br
->  \fI/sys/devices/system/node/node*/numastat\fP
-> -
->  .SH "EXAMPLES"
->  .I numastat \-c \-z \-m \-n
->  .br
-> diff -purN numactl-2.0.8-orig/numastat.c numactl-2.0.8-new/numastat.c
-> --- numactl-2.0.8-orig/numastat.c	2012-10-11 16:52:25.000000000 -0400
-> +++ numactl-2.0.8-new/numastat.c	2013-07-24 17:50:02.845242848 -0400
-> @@ -724,7 +724,7 @@ double huge_page_size_in_bytes = 0;
->
->
->  void display_version_and_exit() {
-> -	char *version_string = "20120821";
-> +	char *version_string = "20130723";
->  	printf("%s version: %s: %s\n", prog_name, version_string, __DATE__);
->  	exit(EXIT_SUCCESS);
->  }
-> @@ -880,7 +880,7 @@ void show_info_from_system_file(char *fi
->  				double value = (double)atol(tok[1 + tok_offset]);
->  				if (!compatibility_mode) {
->  					double multiplier = 1.0;
-> -					if (tokens < 5) {
-> +					if (tokens < 4) {
->  						multiplier = page_size_in_bytes;
->  					} else if (!strncmp("HugePages", tok[2], 9)) {
->  						multiplier = huge_page_size_in_bytes;
-
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651) 683-3824
+---
+diff -up numactl-2.0.8/numactl.8.orig numactl-2.0.8/numactl.8
+--- numactl-2.0.8/numactl.8.orig	2013-07-30 12:57:29.377282653 +0200
++++ numactl-2.0.8/numactl.8	2013-07-30 12:58:49.118288066 +0200
+@@ -272,14 +272,14 @@ numactl \-\-cpunodebind=0 \-\-membind=0,
+ Run process as above, but with an option (-l) that would be confused with
+ a numactl option.
+ 
+-numactl \-\-nodebind=netdev:eth0 \-\-membind=netdev:eth0 network-server
++numactl \-\-cpunodebind=netdev:eth0 \-\-membind=netdev:eth0 network-server
+ Run network-server on the node of network device eth0 with its memory
+ also in the same node.
+ 
+ numactl \-\-preferred=1 numactl \-\-show
+ Set preferred node 1 and show the resulting state.
+ 
+-numactl --interleave=all --shmkeyfile /tmp/shmkey 
++numactl --interleave=all --shm /tmp/shmkey 
+ Interleave all of the sysv shared memory region specified by
+ /tmp/shmkey over all nodes.
+ 
+diff -up numactl-2.0.8/numactl.c.orig numactl-2.0.8/numactl.c
+--- numactl-2.0.8/numactl.c.orig	2013-07-30 13:37:51.248447077 +0200
++++ numactl-2.0.8/numactl.c	2013-07-30 13:36:09.642440179 +0200
+@@ -60,31 +60,32 @@ struct option opts[] = {
+ void usage(void)
+ {
+ 	fprintf(stderr,
+-		"usage: numactl [--interleave=nodes] [--preferred=node]\n"
+-		"               [--physcpubind=cpus] [--cpunodebind=nodes]\n"
+-		"               [--membind=nodes] [--localalloc] command args ...\n"
+-		"       numactl [--show]\n"
+-		"       numactl [--hardware]\n"
+-		"       numactl [--length length] [--offset offset] [--shmmode shmmode]\n"
+-		"               [--strict]\n"
+-		"               [--shmid id] --shm shmkeyfile | --file tmpfsfile\n"
+-		"               [--huge] [--touch] \n"
+-		"               memory policy | --dump | --dump-nodes\n"
++		"usage: numactl [--interleave= | -i <nodes>] [--preferred= | -p <node>]\n"
++		"               [--physcpubind= | -C <cpus>] [--cpunodebind= | -N <nodes>]\n"
++		"               [--membind= | -m <nodes>] [--localalloc | -l] command args ...\n"
++		"       numactl [--show | -s]\n"
++		"       numactl [--hardware | -H]\n"
++		"       numactl [--length | -l <length>] [--offset | -o <offset>] [--shmmode | -M <shmmode>]\n"
++		"               [--strict | -t]\n"
++		"               [--shmid | -I <id>] --shm | -S <shmkeyfile>\n"
++		"               [--shmid | -I <id>] --file | -f <tmpfsfile>\n"
++		"               [--huge | -u] [--touch | -T] \n"
++		"               memory policy | --dump | -d | --dump-nodes | -D\n"
+ 		"\n"
+-		"memory policy is --interleave, --preferred, --membind, --localalloc\n"
+-		"nodes is a comma delimited list of node numbers or A-B ranges or all.\n"
++		"memory policy is --interleave | -i, --preferred | -p, --membind | -m, --localalloc | -l\n"
++		"<nodes> is a comma delimited list of node numbers or A-B ranges or all.\n"
+ 		"Instead of a number a node can also be:\n"
+ 		"  netdev:DEV the node connected to network device DEV\n"
+ 		"  file:PATH  the node the block device of path is connected to\n"
+ 		"  ip:HOST    the node of the network device host routes through\n"
+ 		"  block:PATH the node of block device path\n"
+ 		"  pci:[seg:]bus:dev[:func] The node of a PCI device\n"
+-		"cpus is a comma delimited list of cpu numbers or A-B ranges or all\n"
++		"<cpus> is a comma delimited list of cpu numbers or A-B ranges or all\n"
+ 		"all ranges can be inverted with !\n"
+ 		"all numbers and ranges can be made cpuset-relative with +\n"
+ 		"the old --cpubind argument is deprecated.\n"
+ 		"use --cpunodebind or --physcpubind instead\n"
+-		"length can have g (GB), m (MB) or k (KB) suffixes\n");
++		"<length> can have g (GB), m (MB) or k (KB) suffixes\n");
+ 	exit(1);
+ }
+ 
