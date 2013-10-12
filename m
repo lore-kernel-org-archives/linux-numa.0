@@ -1,24 +1,37 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: release of 2.0.9
-Date: Tue, 08 Oct 2013 17:03:38 -0500
-Message-ID: <E1VTfNS-0000Y6-Fv@eag09.americas.sgi.com>
+From: Daniel Kozak <kozzi11@gmail.com>
+Subject: export numa_init
+Date: Sat, 12 Oct 2013 12:31:18 +0200
+Message-ID: <1381573878.2421.6.camel@localhost.localdomain>
+Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=20120113;
+        h=message-id:subject:from:to:date:content-type:mime-version
+         :content-transfer-encoding;
+        bh=MGZGvK6w/NmHgpi/vyI8fUCZnl09BXEMA5VM23pILdo=;
+        b=SqFwmBA4TTv3d5n/RJ2RfFItnBPJ5CjdT/HYtUb08fCH4HMmsnAVomi3/BhrGsTMau
+         zmnBhXUUyRK3Faxu0g7fEgOEv59Mu/ON8lMyWYRV9dA8Byvgx71aquaMgijvv+1jbNMK
+         E8V+lRIdg8T1x709G4emLKN/QAZD8JQSWz9KLXLR9alrHJg1mlyJXnfPlUWM4mVFgXOB
+         rJrnjvrUecaa3Px7HdK4APZ/ZNRHB8t3DPrXzmnhjnrcxPDfKa4XNggR9kvPA8WPY5+I
+         gtl9ui9l7h+JS99cylgVmHYqdc1n51L1awQd21dVUdXs/Q+6d/Ls4VYAwOieyYK/nwVM
+         uhpg==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 
+Hello,
 
-Hi members of linux-numa,
+when I compile latest libnuma.so, the numa_init symbol is not exported.
+So it is not possible to linked against this lib with code which called
+numa_init directly from code. One of affected program is HipHop Virtual
+Machine (HHVM)
+https://github.com/facebook/hiphop-php/blob/master/hphp/util/alloc.cpp#L135
 
-I have released version 2.0.9 of libnuma/numactl.
-  ftp://oss.sgi.com/www/projects/libnuma/download/
+So it is possible to add numa_init into global section in
+versions.ldscript?
 
-There have not been a lot of changes since 2.0.8 a year ago.
-(See the CHANGES file in the download tarball.)
-Thanks mainly to Petr Holasek and Bill Gray for their contributions
-to libnuma, numactl and numastat.
+With kind regards
 
--Cliff
+Daniel Kozak
