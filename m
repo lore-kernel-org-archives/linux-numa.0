@@ -1,37 +1,74 @@
-From: Daniel Kozak <kozzi11@gmail.com>
-Subject: export numa_init
-Date: Sat, 12 Oct 2013 12:31:18 +0200
-Message-ID: <1381573878.2421.6.camel@localhost.localdomain>
+From: Andi Kleen <andi@firstfloor.org>
+Subject: Re: export numa_init
+Date: Sun, 13 Oct 2013 03:12:58 +0200
+Message-ID: <20131013011257.GB2592@two.firstfloor.org>
+References: <1381573878.2421.6.camel@localhost.localdomain>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=20120113;
-        h=message-id:subject:from:to:date:content-type:mime-version
-         :content-transfer-encoding;
-        bh=MGZGvK6w/NmHgpi/vyI8fUCZnl09BXEMA5VM23pILdo=;
-        b=SqFwmBA4TTv3d5n/RJ2RfFItnBPJ5CjdT/HYtUb08fCH4HMmsnAVomi3/BhrGsTMau
-         zmnBhXUUyRK3Faxu0g7fEgOEv59Mu/ON8lMyWYRV9dA8Byvgx71aquaMgijvv+1jbNMK
-         E8V+lRIdg8T1x709G4emLKN/QAZD8JQSWz9KLXLR9alrHJg1mlyJXnfPlUWM4mVFgXOB
-         rJrnjvrUecaa3Px7HdK4APZ/ZNRHB8t3DPrXzmnhjnrcxPDfKa4XNggR9kvPA8WPY5+I
-         gtl9ui9l7h+JS99cylgVmHYqdc1n51L1awQd21dVUdXs/Q+6d/Ls4VYAwOieyYK/nwVM
-         uhpg==
+Content-Disposition: inline
+In-Reply-To: <1381573878.2421.6.camel@localhost.localdomain>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: linux-numa@vger.kernel.org
+Content-Transfer-Encoding: 7bit
+To: Daniel Kozak <kozzi11@gmail.com>
+Cc: linux-numa@vger.kernel.org
 
-Hello,
+On Sat, Oct 12, 2013 at 12:31:18PM +0200, Daniel Kozak wrote:
+> Hello,
+> 
+> when I compile latest libnuma.so, the numa_init symbol is not exported.
+> So it is not possible to linked against this lib with code which called
+> numa_init directly from code. One of affected program is HipHop Virtual
+> Machine (HHVM)
+> https://github.com/facebook/hiphop-php/blob/master/hphp/util/alloc.cpp#L135
+> 
+> So it is possible to add numa_init into global section in
+> versions.ldscript?
 
-when I compile latest libnuma.so, the numa_init symbol is not exported.
-So it is not possible to linked against this lib with code which called
-numa_init directly from code. One of affected program is HipHop Virtual
-Machine (HHVM)
-https://github.com/facebook/hiphop-php/blob/master/hphp/util/alloc.cpp#L135
+Ah makes sense:
 
-So it is possible to add numa_init into global section in
-versions.ldscript?
+ // numa_init is called automatically, but is probably called after
+ // JEMallocInitializer(). its idempotent, so call it here.
+     numa_init();
 
-With kind regards
+When libnuma code is called from a constructor then the function
+may need to be called explicitely to avoid ordering problems.
 
-Daniel Kozak
+So yes exporting this is ok I guess.
+
+This is also interesting. I'm surprised this doesn't work
+(maybe for an old version?)
+
+/*
+   * libnuma is only partially aware of taskset. If on entry,
+   * you have completely disabled a node via taskset, the node
+   * will not be available, and calling numa_run_on_node will
+   * not work for that node. But if only some of the cpu's on a
+   * node were disabled, then calling numa_run_on_node will enable
+   * them all. To prevent this, compute the actual masks up front
+   */
+  bitmask* enabled = numa_allocate_cpumask();
+  if (numa_sched_getaffinity(0, enabled) < 0) {
+    return;
+  }
+  node_to_cpu_mask = new std::vector<bitmask*>;
+  int num_cpus = numa_num_configured_cpus();
+  int max_node = numa_max_node();
+  for (int i = 0; i <= max_node; i++) {
+    bitmask* cpus_for_node = numa_allocate_cpumask();
+    numa_node_to_cpus(i, cpus_for_node);
+    for (int j = 0; j < num_cpus; j++) {
+      if (!numa_bitmask_isbitset(enabled, j)) {
+        numa_bitmask_clearbit(cpus_for_node, j);
+      }
+    }
+    assert(node_to_cpu_mask->size() == i);
+    node_to_cpu_mask->push_back(cpus_for_node);
+  }
+  numa_bitmask_free(enabled);
+
+
+
+
+-andi
