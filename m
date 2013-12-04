@@ -1,49 +1,64 @@
-From: Elena Ufimtseva <ufimtseva@gmail.com>
-Subject: [PATCH] numactl: checks for numa when showing hardware
-Date: Sat, 23 Nov 2013 03:10:41 -0500
-Message-ID: <1385194241-6475-1-git-send-email-ufimtseva@gmail.com>
+From: Lans Zhang <jia.zhang@windriver.com>
+Subject: [PATCH] x86/mm/numa: fix becoming single node on numa machine with 32-bit kernel.
+Date: Wed, 4 Dec 2013 11:51:05 +0800
+Message-ID: <1386129065-17970-1-git-send-email-jia.zhang@windriver.com>
+Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=20120113;
-        h=from:to:cc:subject:date:message-id;
-        bh=znkkIEMAaZkNHxpAUOPu6w9uMvqIjsH0zAp9LwFd+H8=;
-        b=VTsl14ilSqe3ya/qEsFGalyQiZEddaHx6Uym82VeDcrAZsowpVifhBhQNPtxFTclin
-         VUAga8kwPp3hmjESUyxrnbnklu8q74w8iANkQGJ66EWhHb2eonaxRJgtZ/MI1BVgRluv
-         bo9IimrnCMSXupC4sesS7WVtQDUQAqtwIqkdZ1P6Ip4GxdyNNyae5AGpIbQORQ/d1+5k
-         mXndTVJ/y0WIEZA3byFzHQHSCqQF3l01QuTnsujbl8Jclndtr788Ne6py02Clz5G5z2K
-         lcaXo687FSn7IFsM4asreJnCtfqPEUyyWNhBfVJZd+76eNTPOvHN/WGqaL4Pk0KkbrFJ
-         B+Jw==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
-Cc: cpw@sgi.com, Elena Ufimtseva <ufimtseva@gmail.com>
+To: andi@firstfloor.org, mingo@kernel.org
+Cc: linux-x86_64@vger.kernel.org, linux-numa@vger.kernel.org
 
-Checks if NUMA is available before printing hardware,
-otherwise segfault occurs.
+On numa machine, if a 32-bit kernel runs over it, node data cannot
+be allocated from local node if the account of memory for node 0
+covers the low memory space entirely:
 
-Signed-off-by: Elena Ufimtseva <ufimtseva@gmail.com>
+[    0.000000] Initmem setup node 0 [mem 0x00000000-0x83fffffff]
+[    0.000000]   NODE_DATA [mem 0x367ed000-0x367edfff]
+[    0.000000] Initmem setup node 1 [mem 0x840000000-0xfffffffff]
+[    0.000000] Cannot find 4096 bytes in node 1
+[    0.000000] 64664MB HIGHMEM available.
+[    0.000000] 871MB LOWMEM available.
+
+To fix this issue, node data is allowed to be allocated from other
+nodes if the memory of local node is still not mapped. The expected
+result looks like this:
+
+[    0.000000] Initmem setup node 0 [mem 0x00000000-0x83fffffff]
+[    0.000000]   NODE_DATA [mem 0x367ed000-0x367edfff]
+[    0.000000] Initmem setup node 1 [mem 0x840000000-0xfffffffff]
+[    0.000000]   NODE_DATA [mem 0x367ec000-0x367ecfff]
+[    0.000000]     NODE_DATA(1) on node 0
+[    0.000000] 64664MB HIGHMEM available.
+[    0.000000] 871MB LOWMEM available.
+
+Signed-off-by: Lans Zhang <jia.zhang@windriver.com>
 ---
- numactl.c |    5 +++++
- 1 files changed, 5 insertions(+), 0 deletions(-)
+ arch/x86/mm/numa.c |   10 +++++++---
+ 1 files changed, 7 insertions(+), 3 deletions(-)
 
-diff --git a/numactl.c b/numactl.c
-index 97955a4..f30b53c 100755
---- a/numactl.c
-+++ b/numactl.c
-@@ -242,6 +242,11 @@ void hardware(void)
- 	int prevnode=-1;
- 	int skip=0;
- 	int maxnode = numa_max_node();
-+	
-+	if (numa_available() < 0) {
-+                printf("No NUMA available on this system\n");
-+                exit(1);
-+        }
+diff --git a/arch/x86/mm/numa.c b/arch/x86/mm/numa.c
+index 24aec58..c85da7b 100644
+--- a/arch/x86/mm/numa.c
++++ b/arch/x86/mm/numa.c
+@@ -211,9 +211,13 @@ static void __init setup_node_data(int nid, u64 start, u64 end)
+ 	 */
+ 	nd_pa = memblock_alloc_nid(nd_size, SMP_CACHE_BYTES, nid);
+ 	if (!nd_pa) {
+-		pr_err("Cannot find %zu bytes in node %d\n",
+-		       nd_size, nid);
+-		return;
++		nd_pa = __memblock_alloc_base(nd_size, SMP_CACHE_BYTES,
++					      MEMBLOCK_ALLOC_ACCESSIBLE);
++		if (!nd_pa) {
++			pr_err("Cannot find %zu bytes in node %d\n",
++			       nd_size, nid);
++			return;
++		}
+ 	}
+ 	nd = __va(nd_pa);
  
- 	for (i=0; i<=maxnode; i++)
- 		if (numa_bitmask_isbitset(numa_nodes_ptr, i))
 -- 
-1.7.2.5
+1.7.8.110.g4cb5d
