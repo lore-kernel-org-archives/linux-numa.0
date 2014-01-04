@@ -1,64 +1,48 @@
-From: Lans Zhang <jia.zhang@windriver.com>
-Subject: [PATCH] x86/mm/numa: fix becoming single node on numa machine with 32-bit kernel.
-Date: Wed, 4 Dec 2013 11:51:05 +0800
-Message-ID: <1386129065-17970-1-git-send-email-jia.zhang@windriver.com>
+From: Andreas Hollmann <hollmann@in.tum.de>
+Subject: Is it possible to disable numa_balance after boot?
+Date: Sat, 4 Jan 2014 18:46:55 +0100
+Message-ID: <CAGz0_-2mkN=KCp=3WkPPVo2_JAtNJAkVpBcwfQ4LVr8R40P=tQ@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: andi@firstfloor.org, mingo@kernel.org
-Cc: linux-x86_64@vger.kernel.org, linux-numa@vger.kernel.org
+To: linux-numa <linux-numa@vger.kernel.org>
 
-On numa machine, if a 32-bit kernel runs over it, node data cannot
-be allocated from local node if the account of memory for node 0
-covers the low memory space entirely:
+Hi,
 
-[    0.000000] Initmem setup node 0 [mem 0x00000000-0x83fffffff]
-[    0.000000]   NODE_DATA [mem 0x367ed000-0x367edfff]
-[    0.000000] Initmem setup node 1 [mem 0x840000000-0xfffffffff]
-[    0.000000] Cannot find 4096 bytes in node 1
-[    0.000000] 64664MB HIGHMEM available.
-[    0.000000] 871MB LOWMEM available.
+is possible to turn of numa balancing (introduced in 3.8) in a running kernel?
 
-To fix this issue, node data is allowed to be allocated from other
-nodes if the memory of local node is still not mapped. The expected
-result looks like this:
+I'm running a recent arch kernel and numa balancing is enabled by
+default. I checked
+several documents and found some sysctl variable which influence the behavior of
+numa balance, but there is no clear documentation if it's possible to
+disable it.
 
-[    0.000000] Initmem setup node 0 [mem 0x00000000-0x83fffffff]
-[    0.000000]   NODE_DATA [mem 0x367ed000-0x367edfff]
-[    0.000000] Initmem setup node 1 [mem 0x840000000-0xfffffffff]
-[    0.000000]   NODE_DATA [mem 0x367ec000-0x367ecfff]
-[    0.000000]     NODE_DATA(1) on node 0
-[    0.000000] 64664MB HIGHMEM available.
-[    0.000000] 871MB LOWMEM available.
+The only defined way to disable it is using a kernel parameter
 
-Signed-off-by: Lans Zhang <jia.zhang@windriver.com>
----
- arch/x86/mm/numa.c |   10 +++++++---
- 1 files changed, 7 insertions(+), 3 deletions(-)
+numa_balancing= [KNL,X86] Enable or disable automatic NUMA balancing.
+Allowed values are enable and disable
 
-diff --git a/arch/x86/mm/numa.c b/arch/x86/mm/numa.c
-index 24aec58..c85da7b 100644
---- a/arch/x86/mm/numa.c
-+++ b/arch/x86/mm/numa.c
-@@ -211,9 +211,13 @@ static void __init setup_node_data(int nid, u64 start, u64 end)
- 	 */
- 	nd_pa = memblock_alloc_nid(nd_size, SMP_CACHE_BYTES, nid);
- 	if (!nd_pa) {
--		pr_err("Cannot find %zu bytes in node %d\n",
--		       nd_size, nid);
--		return;
-+		nd_pa = __memblock_alloc_base(nd_size, SMP_CACHE_BYTES,
-+					      MEMBLOCK_ALLOC_ACCESSIBLE);
-+		if (!nd_pa) {
-+			pr_err("Cannot find %zu bytes in node %d\n",
-+			       nd_size, nid);
-+			return;
-+		}
- 	}
- 	nd = __va(nd_pa);
- 
--- 
-1.7.8.110.g4cb5d
+Is there any other way?
+
+Best regards,
+Andreas
+
+
+$ uname -a
+Linux inwest 3.12.6-1-ARCH #1 SMP PREEMPT Fri Dec 20 19:39:00 CET 2013
+x86_64 GNU/Linux
+
+$ cat /usr/src/linux-3.12.6-1-ARCH/.config | grep NUMA_BALANCING
+CONFIG_ARCH_SUPPORTS_NUMA_BALANCING=y
+CONFIG_NUMA_BALANCING_DEFAULT_ENABLED=y
+CONFIG_NUMA_BALANCING=y
+
+$ ls -l /proc/sys/kernel | grep numa_bal
+-rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_delay_ms
+-rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_max_ms
+-rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_min_ms
+-rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_reset
+-rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_size_mb
