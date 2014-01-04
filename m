@@ -1,88 +1,95 @@
 From: Andreas Hollmann <hollmann@in.tum.de>
-Subject: Re: Is it possible to disable numa_balance after boot?
-Date: Sat, 4 Jan 2014 22:37:08 +0100
-Message-ID: <CAGz0_-0Q0XxvmXZii0MUrgm8dmYYF5xck3398iyZA2dRySuw5w@mail.gmail.com>
-References: <CAGz0_-2mkN=KCp=3WkPPVo2_JAtNJAkVpBcwfQ4LVr8R40P=tQ@mail.gmail.com>
-	<20140104182235.GT20765@two.firstfloor.org>
+Subject: System uses numa Interleave mode as default policy?
+Date: Sat, 4 Jan 2014 23:32:30 +0100
+Message-ID: <CAGz0_-3V4TSBn0juiLVfu4yFta8aNsqJYN7jBbi_jP_h2fAxpw@mail.gmail.com>
 Mime-Version: 1.0
-Return-path: <owner-linux-mm@kvack.org>
-In-Reply-To: <20140104182235.GT20765@two.firstfloor.org>
-Sender: owner-linux-mm@kvack.org
+Return-path: <linux-numa-owner@vger.kernel.org>
+Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Andi Kleen <andi@firstfloor.org>
-Cc: linux-numa <linux-numa@vger.kernel.org>, linux-mm@kvack.org, mgorman@suse.de, akpm@linux-foundation.org
+To: linux-numa <linux-numa@vger.kernel.org>
 
-2014/1/4 Andi Kleen <andi@firstfloor.org>:
-> On Sat, Jan 04, 2014 at 06:46:55PM +0100, Andreas Hollmann wrote:
->> Hi,
->>
->> is possible to turn of numa balancing (introduced in 3.8) in a running kernel?
->
->
-> I submitted a patch to do it some time ago
->
-> https://lkml.org/lkml/2013/4/24/529
->
-> But it didn't seem to have made it in. Andrew? Mel?
->
-> Yes I agree a disable switch is totally needed for such an intrusive
-> feature, if only to isolate problems with it.
+Hi,
 
-That would be great. Additionally it would be nice to do it per application.
+it seems that my system (4-socket system) is
+interleaving pages across all numa nodes.
 
-Some applications work well with pinning, others don't and it would be
-bad to disable numa balancing globally.
+The default should be local allocation?
 
->
-> -Andi
->
->
->>
->> I'm running a recent arch kernel and numa balancing is enabled by
->> default. I checked
->> several documents and found some sysctl variable which influence the behavior of
->> numa balance, but there is no clear documentation if it's possible to
->> disable it.
->>
->> The only defined way to disable it is using a kernel parameter
->>
->> numa_balancing= [KNL,X86] Enable or disable automatic NUMA balancing.
->> Allowed values are enable and disable
->>
->> Is there any other way?
->>
->> Best regards,
->> Andreas
->>
->>
->> $ uname -a
->> Linux inwest 3.12.6-1-ARCH #1 SMP PREEMPT Fri Dec 20 19:39:00 CET 2013
->> x86_64 GNU/Linux
->>
->> $ cat /usr/src/linux-3.12.6-1-ARCH/.config | grep NUMA_BALANCING
->> CONFIG_ARCH_SUPPORTS_NUMA_BALANCING=y
->> CONFIG_NUMA_BALANCING_DEFAULT_ENABLED=y
->> CONFIG_NUMA_BALANCING=y
->>
->> $ ls -l /proc/sys/kernel | grep numa_bal
->> -rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_delay_ms
->> -rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_max_ms
->> -rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_min_ms
->> -rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_period_reset
->> -rw-r--r-- 1 root root 0 Jan  4 14:23 numa_balancing_scan_size_mb
->> --
->> To unsubscribe from this list: send the line "unsubscribe linux-numa" in
->> the body of a message to majordomo@vger.kernel.org
->> More majordomo info at  http://vger.kernel.org/majordomo-info.html
->>
->
-> --
-> ak@linux.intel.com -- Speaking for myself only.
+I tried this out using the stream benchmark and pinned
+the single thread to a single cpu with taskset.
 
---
-To unsubscribe, send a message with 'unsubscribe linux-mm' in
-the body to majordomo@kvack.org.  For more info on Linux MM,
-see: http://www.linux-mm.org/ .
-Don't email: <a href=mailto:"dont@kvack.org"> email@kvack.org </a>
+numa_balancing is disabled.
+
+Can I configure the default memory policy or is there
+something wrong?
+
+Configuration:
+
+$ cat /proc/cmdline
+BOOT_IMAGE=/boot/vmlinuz-linux
+root=UUID=294db3db-d278-4b20-9199-f5ac6926efaf rw console=tty0
+console=ttyS0,115200 numa_balancing=disable nomodeset quiet
+
+$ uname -a
+Linux inwest 3.12.6-1-ARCH #1 SMP PREEMPT Fri Dec 20 19:39:00 CET 2013
+x86_64 GNU/Linux
+
+Here is how i produced the output:
+
+wget www.cs.virginia.edu/stream/FTP/Code/stream.c
+gcc -mcmodel=medium -O -DSTREAM_ARRAY_SIZE=100000000 stream.c -o stream.100M
+
+taskset -c 0 ./stream.100M 1> /dev/null & watch -n 1 numastat -cp $!
+
+Per-node process memory usage (in MBs) for PID 2055 (stream.100M)
+         Node 0 Node 1 Node 2 Node 3 Total
+         ------ ------ ------ ------ -----
+Huge          0      0      0      0     0
+Heap        576    576    569    568  2289
+Stack         0      0      0      0     0
+Private       0      0      0      0     0
+-------  ------ ------ ------ ------ -----
+Total       576    576    569    568  2289
+
+numactl -l taskset -c 0 ./stream.100M 1> /dev/null & watch -n 1 numastat -cp $!
+
+Per-node process memory usage (in MBs) for PID 2333 (stream.100M)
+         Node 0 Node 1 Node 2 Node 3 Total
+         ------ ------ ------ ------ -----
+Huge          0      0      0      0     0
+Heap        576    573    568    572  2289
+Stack         0      0      0      0     0
+Private       0      0      0      0     0
+-------  ------ ------ ------ ------ -----
+Total       576    573    568    572  2289
+
+numactl -m 0 taskset -c 0 ./stream.100M 1> /dev/null & watch -n 1
+numastat -cp $!
+
+Per-node process memory usage (in MBs) for PID 2394 (stream.100M)
+         Node 0 Node 1 Node 2 Node 3 Total
+         ------ ------ ------ ------ -----
+Huge          0      0      0      0     0
+Heap       2289      0      0      0  2289
+Stack         0      0      0      0     0
+Private       0      0      0      0     0
+-------  ------ ------ ------ ------ -----
+Total      2289      0      0      0  2289
+
+---
+
+$ numactl -s 0 taskset -c 0 ./stream.100M
+policy: default
+preferred node: current
+physcpubind: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21
+22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44
+45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67
+68 69 70 71 72 73 74 75 76 77 78 79
+cpubind: 0 1 2 3
+nodebind: 0 1 2 3
+membind: 0 1 2 3
+
+Thanks,
+Andreas
