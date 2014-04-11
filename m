@@ -1,22 +1,22 @@
 From: Christoph Lameter <cl@linux.com>
 Subject: Re: numastats updates
-Date: Thu, 10 Apr 2014 20:48:04 -0500 (CDT)
-Message-ID: <alpine.DEB.2.10.1404102046170.4702@nuc>
-References: <533D3BC7.8010309@oracle.com> <20140407013932.GU22728@two.firstfloor.org> <alpine.DEB.2.10.1404071044310.9896@nuc> <5344288E.3090306@oracle.com> <53442A99.6030208@oracle.com> <alpine.DEB.2.10.1404081302570.13065@nuc>
- <53462FC7.1020701@oracle.com>
+Date: Thu, 10 Apr 2014 21:12:23 -0500 (CDT)
+Message-ID: <alpine.DEB.2.10.1404102110590.9150@nuc>
+References: <533D3BC7.8010309@oracle.com> <20140407013932.GU22728@two.firstfloor.org> <alpine.DEB.2.10.1404071044310.9896@nuc> <5344288E.3090306@oracle.com> <53442A99.6030208@oracle.com> <alpine.DEB.2.10.1404081302570.13065@nuc> <53462FC7.1020701@oracle.com>
+ <alpine.DEB.2.10.1404102046170.4702@nuc>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <53462FC7.1020701@oracle.com>
+In-Reply-To: <alpine.DEB.2.10.1404102046170.4702@nuc>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=comcast.net;
-	s=q20140121; t=1397180886;
-	bh=eEG5ucQLBhU/aAIZtwl1X9A8Tb2Lp2aZoYgV8CGvKqI=;
+	s=q20140121; t=1397182345;
+	bh=+LnXqKJoKwxnZE0MmGGUAPcMK1o7lFpVhOfYrvpck7M=;
 	h=Received:Received:Received:Received:Date:From:To:Subject:
 	 Message-ID:Content-Type;
-	b=vtcX+mrRZjn4XStKIUZv25lCKSMJvzNSlEZBI4eMFFO880qBVZhnNKP4DjG1jvP+0
-	 azlqTsBnpHHR8Iiyka34AwtBzT/pcqFksPuQvYtYYX/2qSgtBGlhfMW/ckJfBc4StG
-	 mTY+E7OosGHn3K05F/HRH/kjMWP+OTTdr/jnX34Lzi2vMUisdLBDudq22EVquk3HHd
-	 RNgCjsLfFeo24cePALgx9rD1cheMWcOeDZ+mjcB4xIlO/eL5sY6nSDbaGfNQBH5rYF
-	 XQtD3JagfnD/rphQenTQZvv9y+surEiZaWn5sBwUAumbmQkog+FRTjDJDfcuzOFHju
-	 2Y5Vf7ChspawQ==
+	b=Y3cIFd3Pxfd8F4BO2eca3AA+y7dHiC+Wkh50m1OjKDNJ/TwPXarTszBXCDBNDZdLx
+	 n/Fl+mJWcRqkyfOZbORtgVNx/5weV30DlwuFP8/H3tuoWtZTgVGF0D0nys8USkzl9p
+	 TE+JkGe9+5lbliTqbYntN3iZh56lStCr6loim9s7chHtxaEAf0wjMAyuaQarz4jsjY
+	 aNOyNKg17XERPbggZrCo03uwCkroZ3RVLPMPWolFPRFb20UAgzRv+Dbrcv6YNyKKl5
+	 93xnAlNa81/kzI7ZBbtapYpn2XntNrED+JwptPpVw8GZ43TRe8yQO+dh5VP9PgNBVl
+	 3YRB39wkFss7w==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 MIME-Version: 1.0
@@ -25,19 +25,5 @@ Content-Transfer-Encoding: 7bit
 To: Stanislav Kholmanskikh <stanislav.kholmanskikh@oracle.com>
 Cc: Andi Kleen <andi@firstfloor.org>, linux-numa@vger.kernel.org, ltp-list <ltp-list@lists.sourceforge.net>, vasily Isaenko <vasily.isaenko@oracle.com>
 
-On Thu, 10 Apr 2014, Stanislav Kholmanskikh wrote:
-
-> On 04/08/2014 10:03 PM, Christoph Lameter wrote:
-> > On Tue, 8 Apr 2014, Stanislav Kholmanskikh wrote:
-> >
-> > > Forgot to mention. This eight-node system has 8k pages, two-node - 4k
-> > > pages.
-> >
-> > So they are not x86? There are some counter races on !x86.
->
-> Yes. This is Linux on SPARC.
-
-Hmmm... I just got the infrastructure merged to define fast counter
-updates. If we would define raw_cpu_ops for sparc then we could fix
-the issue. Sparc has atomics that can increment a register relative to a
-percpu base register right?
+Interrupts are disabled when the hit and miss statistics are
+incremented. SO no problem there. Weird situation.
