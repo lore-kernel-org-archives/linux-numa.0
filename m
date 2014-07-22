@@ -1,59 +1,54 @@
 From: Filipe Brandenburger <filbranden@google.com>
-Subject: [PATCH] build-sys: prevent warning about .depend when running make
-Date: Tue, 22 Jul 2014 14:49:55 -0700
-Message-ID: <1406065795-30520-1-git-send-email-filbranden@google.com>
+Subject: Official git repo for numactl (any other VCS would be fine as well)
+Date: Tue, 22 Jul 2014 15:01:38 -0700
+Message-ID: <CADU+-uAhDWt2jkH=p7NSEqWKELPWQjZsy-8sY_17QBciUw4n4w@mail.gmail.com>
+Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
         d=google.com; s=20120113;
-        h=from:to:cc:subject:date:message-id;
-        bh=/z67D0Ap6ErhManFYQnCxIwiN5WpaRbufzQaaTpN1jE=;
-        b=CH+UYvPqMFZAWPkLTouQM4YSsCjcPGrAS6nH6b2unWs2I46BEZ4NLuSiZGloTstRDW
-         zzU52uj5F/ZFCNYR/lYtSgVFxPvo0zZ4ahGFBV4jQkKqsT7OxRoiFBtqHIsnk8tohNdq
-         YnGwXF75aVWnblPQ35Fyg1XRqpv+XRtuEF6fPL37QToM0rKJc9hojU3qZgysiBm0dxYm
-         VTGE17+e4VZ4j08zCXiLanupc19mjhz2EKKRYKjS8M51dWepDAS0RBKkb90hmLTleYji
-         BacPj1zKGTYW/RH0c41ZvejBEiF9QPvBXHu3RsEgJtLlWF04BCY+J/D3bzGlTmemUrxb
-         U7jQ==
+        h=mime-version:date:message-id:subject:from:to:cc:content-type;
+        bh=X06+0oud83Yk3/OHBaS2BVEv320bzvgcP3wfQRhSVNo=;
+        b=G+axk4527Jjwijx/GdmLD7H5fdMN342OtbVBCjf7hJoyeQHSvmWoNykMRDxDus28qv
+         pcQ1QZTvRKVSzHUCfWdWWuwFUtIIvkONLfPgjBWBO0QIpJE2V1/ASsv8fuYtjRy9NCiD
+         /sM3bEpby03h6sd48ieohcSwVTdqEhoe8bEVjti33ykv58vvMJXaIvT9wGuRnWM1JMpi
+         81o/JpL+5Y6gSziNet8vchAiAe77yIZQ76yg7z3cMuVxHxvGv3lS0yAd8yhKD2eeMIp3
+         iqVJAUziN5MGwfSznZPB5ycBjuyYWSJfx70jFWqBBuFBiCeBqDrImHIE0DcGkiZyzuGD
+         83OQ==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Cliff Wickman <cpw@sgi.com>, linux-numa@vger.kernel.org
-Cc: Greg Thelen <gthelen@google.com>, Filipe Brandenburger <filbranden@google.com>
+To: Cliff Wickman <cpw@sgi.com>
+Cc: linux-numa@vger.kernel.org
 
-This is the typical warning:
-  $ make clean >/dev/null
-  Makefile:200: .depend: No such file or directory
+Hi Cliff,
 
-It happens because there is no rule to build .depend before executing
-the make action.
+Any chance to set up an official git repository for the numactl source code?
 
-Ignoring errors when including generated dependency information seems to
-be the norm in Makefiles, so we might as well do it here.
+This was asked before but not sure it was set up...
+http://thread.gmane.org/gmane.linux.kernel.numa/704
 
-Tested:
-- Checked that the warning is gone with the patch:
-  $ make clean >/dev/null
-  (empty)
-- Built libnuma and ran make test_numademo, confirmed it works.
+Looking at numactl-2.0.10-rc1.tar.gz, there are some minor issues with
+the distribution, such as:
+- an empty "numastat" and a x86_64 binary "test/move_pages" are
+included in the tarball
+- many source code files are marked executable
 
-Signed-off-by: Filipe Brandenburger <filbranden@google.com>
----
- Makefile | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+Furthermore, a central git repository would make it easy to distribute
+a central .gitignore file which would make it easier to develop using
+git.
 
-diff --git a/Makefile b/Makefile
-index fe42638fbca4..53191af58f8f 100644
---- a/Makefile
-+++ b/Makefile
-@@ -197,7 +197,7 @@ depend: .depend
- .depend:
- 	${CC} -MM -DDEPS_RUN -I. ${SOURCES} > .depend.X && mv .depend.X .depend
- 
--include .depend
-+-include .depend
- 
- Makefile: .depend
- 
--- 
-2.0.0.526.g5318336
+I also have some improvements to the Makefile by cleaning up temporary
+files used for detecting features (such as "threadtest", "empty.c" and
+"empty.o") and renaming second use of $(THREAD_SUPPORT) to
+$(TREE_VECTORIZE_SUPPORT) since that's what that feature seems to be
+detecting...
+
+I'd be happy to help set up a git repository, except that I don't
+really have access to the code history, so I guess the best I could do
+is build it from the unpacked sources present in old_versions/ of the
+download FTP site, which would be fairly coarse... If you have better
+tracking of the history, do you think it would be worth exposing it?
+
+Thanks!
+Filipe
