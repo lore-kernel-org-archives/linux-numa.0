@@ -1,30 +1,34 @@
-From: Andi Kleen <andi@firstfloor.org>
-Subject: Re: Official git repo for numactl (any other VCS would be fine as
- well)
-Date: Thu, 24 Jul 2014 01:11:36 +0200
-Message-ID: <20140723231136.GA18735@two.firstfloor.org>
-References: <CADU+-uAhDWt2jkH=p7NSEqWKELPWQjZsy-8sY_17QBciUw4n4w@mail.gmail.com>
- <20140723124744.GB23761@sgi.com>
- <CADU+-uAaAYyEnMdXN=VgUmt4F6ORvwGUVgFTyVoUCj48+QFxNg@mail.gmail.com>
+From: Irsa Lobard <www.upl.com@googlemail.com>
+Subject: memleak with node_cpu_mask_v2;
+Date: Tue, 12 Aug 2014 10:08:39 +0200
+Message-ID: <CAM44gSwU2Mg9QTuMyPbhGJ_N_LTszLGAMCqHQSxMFJYGhOaAJw@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <CADU+-uAaAYyEnMdXN=VgUmt4F6ORvwGUVgFTyVoUCj48+QFxNg@mail.gmail.com>
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=googlemail.com; s=20120113;
+        h=mime-version:date:message-id:subject:from:to:content-type;
+        bh=1z3RKW0lZFPDFlXVOz5XqTA4RsIIEvZI5QKUWAQuls8=;
+        b=yngURGPdV7gjHWHjdimI2tQpFT/5hU8pZyiDgBJOoqLwj5Zp6cZPOeoOalguxROpsx
+         dXssnNoLwlHxCrr8ZuKBifA1T18Y6HDbUcND/BNvMjUy1uLIZB/BWygY86MmSRXttRhD
+         MTOI2j4YZACeWNiS+euw1FsEiW1Lv/Fha+Yo0nIiLKbPi5wl1HTYKutRsZs3Fxf1JNrM
+         TzNqUT/Hj9Dcq6dOWVcIm8zTOglYegsH3t527wBlp1IuSVH2aaJU1Pac2qy/ji3Ee7tU
+         3jpCGd/swx1b30n5oOf34E7WWo4GbqGwHggaoiSNGPwfnOOpBLnCEbQRgISWssHxUXWh
+         18nw==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Filipe Brandenburger <filbranden@google.com>
-Cc: Cliff Wickman <cpw@sgi.com>, linux-numa@vger.kernel.org, Andi Kleen <andi@firstfloor.org>
+To: linux-numa@vger.kernel.org
 
-> Ok I spent some time and managed to recreate the history from those
-> patches and the archives in the download FTP site into a git
-> repository. I managed to spot the commits where releases were created
-> and I added commits to those.
-> 
-> The resulting repository can be found here:
-> https://github.com/filbranden/numactl
+Hello,
+if I'm not mistaken, there is a memleak in numa_node_to_cpus_v2():
 
-Thanks for doing that. Looks good to me from a quick look.
+==8083==    at 0x4C29DB4: calloc (in
+/usr/lib/valgrind/vgpreload_memcheck-amd64-linux.so)
+==8083==    by 0x9AD0F8: init_node_cpu_mask_v2 (in)
+==8083==    by 0x9AD598: numa_node_to_cpus@@libnuma_1.2 (in)
+==8083==    by 0x42920B: get_cpu_mask_for_nodes (main.c)
 
--Andi
+Who will fix it?
+
+Thanks
