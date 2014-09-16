@@ -1,37 +1,47 @@
-From: Irsa Lobard <www.upl.com@googlemail.com>
-Subject: Fwd: memleak with node_cpu_mask_v2;
-Date: Tue, 12 Aug 2014 10:15:23 +0200
-Message-ID: <CAM44gSyOiHza9B+pohH18rW6O1md0mS2_+wxhwHCMAnxUt8HEA@mail.gmail.com>
-References: <CAM44gSwU2Mg9QTuMyPbhGJ_N_LTszLGAMCqHQSxMFJYGhOaAJw@mail.gmail.com>
+From: Ganapatrao Kulkarni <gpkulkarni@gmail.com>
+Subject: move_pages fails on 2 node system
+Date: Tue, 16 Sep 2014 15:28:43 +0530
+Message-ID: <CAFpQJXUR_ghZVhgtxi6X7gvmk2mbA1gTYzd47ohv65ex63rAbw@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=googlemail.com; s=20120113;
-        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
-         :content-type;
-        bh=C/wiiW3havKU4DOTtGFQ66f4aIl6O7ytOVj9/m03MIY=;
-        b=VqqGkGCTkPOLbWuTEtLiKB2EaN5oxgbyqfvIlkyDvz4NIEmjwPwYxsqdef6wS0hotG
-         10MAZ5O0iIPtxiT6+EObjYTSI2rSuurP/vS8jw6ZKiHx0YL6z7IqzZF+HjVcMURll+a/
-         VcifhpRP1seCuYYpNV82l21fp7MfFYQ9u9bimu+CFT7qH9wKmPos540eNURngG0Jdtm/
-         zJfpumwFBxDYtkL1Mw3W1QzrU4jwo6719RkKb5MmCtMhv5kIVpI9UeIwyzboNgWOzNzF
-         LgqghqzJOBvMAyH2TvmbOmhm3fDVYFn+rUlpLTKdQLf0O2o6P74DZIe2eYOSIIzzGP8l
-         M/GQ==
-In-Reply-To: <CAM44gSwU2Mg9QTuMyPbhGJ_N_LTszLGAMCqHQSxMFJYGhOaAJw@mail.gmail.com>
+        d=gmail.com; s=20120113;
+        h=mime-version:date:message-id:subject:from:to:content-type;
+        bh=CdEpak8Qakmy2HLdEMO5pkIj1CeudHa3LLKMmgqt/SM=;
+        b=SvIyfD3OTOSu84JF5SAxWks7/st/gO0pqhCZ5rO/DbaPDKZQYSQc7H+CPk+Kq8jpLb
+         lBzbeuMOgR4P+lcr28XkB4TJOSezPaMshEcZ7Kb+t9W+v7DOudKhZ/p3V0G1PZBfmt1V
+         t6nvsrTAEQhsHbLuMQTCYthRIGVfvl/ChDRF1Cjo2URWwoeiXf4P4XZt+1zhLAXjiZT2
+         kjN20Q69Ft/s0Hwa4nOVm1UnrXprI297ENWa/0oQut9TnntdXUK+pKjUHdn5+12wjyZZ
+         FGHEJOGgvTBCOCkXLDRrEWuylx8rSYoBFpSEZELLZ0B0eCAT/5F5A1tBz1tCzpy/+KyV
+         6IUw==
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 
-Hello,
-if I'm not mistaken, there is a memleak in numa_node_to_cpus_v2():
+Hi,
 
-==8083==    at 0x4C29DB4: calloc (in
-/usr/lib/valgrind/vgpreload_memcheck-amd64-linux.so)
-==8083==    by 0x9AD0F8: init_node_cpu_mask_v2 (in)
-==8083==    by 0x9AD598: numa_node_to_cpus@@libnuma_1.2 (in)
-==8083==    by 0x42920B: get_cpu_mask_for_nodes (main.c)
+i have come across a bug(likely) when ran move_pages test for 2 node system.
+below patch fixes the issue.
 
-Who will fix it?
 
-Thanks Irsa
+diff --git a/test/move_pages.c b/test/move_pages.c
+index 70c6556..bab152d 100755
+--- a/test/move_pages.c
++++ b/test/move_pages.c
+@@ -29,6 +29,7 @@ int main(int argc, char **argv)
+        pagesize = getpagesize();
+
+        nr_nodes = numa_max_node();
++       nr_nodes = nr_nodes + 1;
+
+        if (nr_nodes < 2) {
+                printf("A minimum of 2 nodes is required for this test.\n");
+gkulkarni@mypc>numactl-2.0.9>>
+
+
+
+
+thanks
+Ganapat
