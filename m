@@ -1,193 +1,203 @@
-From: =?utf-8?Q?Andres_N=C3=B6tzli?= <noetzli@stanford.edu>
-Subject: Re: numa_alloc_onnode does not allocate on node passed as argument
-Date: Thu, 23 Oct 2014 10:17:23 -0700
-Message-ID: <09EA0FAE-E285-46D5-B3CC-210744BB1005@stanford.edu>
-References: <4C5E806F-54BD-45A7-B771-F141EEA26400@stanford.edu> <CAEr7rXgFUmQqLVPzy_8rA92yXVzfMhs11SEh2oC5v_TAW6uZOA@mail.gmail.com> <DA1209BB-CC64-4647-854A-24DBB2EDC5E7@stanford.edu> <CAEr7rXg_j5U4cHDW4Wr6LXB4BUAeL2rd=DswxO0Q10U5sPAOqQ@mail.gmail.com>
-Mime-Version: 1.0 (Mac OS X Mail 8.0 \(1990.1\))
-Content-Transfer-Encoding: QUOTED-PRINTABLE
+From: Martin Ichilevici de Oliveira <iomartin@iomartin.net>
+Subject: NUMA balancing degrading performance
+Date: Mon, 27 Oct 2014 16:07:03 -0200
+Message-ID: <20141027180703.GA31696@gamayun>
+Mime-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+	protocol="application/pgp-signature"; boundary="RnlQjJ0d97Da+TV1"
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <CAEr7rXg_j5U4cHDW4Wr6LXB4BUAeL2rd=DswxO0Q10U5sPAOqQ@mail.gmail.com>
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="utf-8"
-To: Elena Ufimtseva <ufimtseva@gmail.com>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-Hi Elena,
 
-That would be great! I created a gist with the kernel config (cat /boot=
-/config-$(uname -r)): https://gist.github.com/4tXJ7f/408a562abe5d4f2865=
-6d
+--RnlQjJ0d97Da+TV1
+Content-Type: text/plain; charset=us-ascii
+Content-Disposition: inline
+Content-Transfer-Encoding: quoted-printable
 
-Please let me know if you need anything else.
+Hello,
 
-Thank you very much,
-Andres
+I'm experimenting with the kernel's automatic NUMA balancing and I'm
+experiencing performance loss when I turn the balancing on.
 
-> On 23 Oct 2014, at 06:15, Elena Ufimtseva <ufimtseva@gmail.com> wrote=
-:
->=20
-> Hi Andres
->=20
-> I will poke around this on the weekend on my NUMA machine.
-> Can you also attach your kernel config please?
->=20
-> Thank you.
->=20
-> On Wed, Oct 22, 2014 at 12:40 PM, Andres N=C3=B6tzli <noetzli@stanfor=
-d.edu> wrote:
->> Hi Elena,
->>=20
->> Thank you very much for your quick reply! numa_set_strict(1) and num=
-a_set_strict(0) both result in the wrong output. I did not change the d=
-efault policy.
->>=20
->> numa_get_membind returns 1 for all nodes before and after numa_run_o=
-n_node.
->> numa_get_interleave_mask returns 0 for all nodes.
->> numa_get_run_node_mask is all 1s before and 0010 after numa_run_on_n=
-ode.
->>=20
->> The machine config (the CPUs are all Intel(R) Xeon(R) CPU E5-4657L v=
-2 @ 2.40GHz):
->>=20
->> $ numactl --hardware
->> available: 4 nodes (0-3)
->> node 0 cpus: 0 1 2 3 4 5 6 7 8 9 10 11 48 49 50 51 52 53 54 55 56 57=
- 58 59
->> node 0 size: 262093 MB
->> node 0 free: 966 MB
->> node 1 cpus: 12 13 14 15 16 17 18 19 20 21 22 23 60 61 62 63 64 65 6=
-6 67 68 69 70 71
->> node 1 size: 262144 MB
->> node 1 free: 82 MB
->> node 2 cpus: 24 25 26 27 28 29 30 31 32 33 34 35 72 73 74 75 76 77 7=
-8 79 80 81 82 83
->> node 2 size: 262144 MB
->> node 2 free: 102 MB
->> node 3 cpus: 36 37 38 39 40 41 42 43 44 45 46 47 84 85 86 87 88 89 9=
-0 91 92 93 94 95
->> node 3 size: 262144 MB
->> node 3 free: 113 MB
->> node distances:
->> node   0   1   2   3
->>  0:  10  20  30  20
->>  1:  20  10  20  30
->>  2:  30  20  10  20
->>  3:  20  30  20  10
->>=20
->> Thanks again,
->> Andres
->>=20
->>> On 22 Oct 2014, at 06:12, Elena Ufimtseva <ufimtseva@gmail.com> wro=
-te:
->>>=20
->>> On Tue, Oct 21, 2014 at 11:47 PM, Andres N=C3=B6tzli <noetzli@stanf=
-ord.edu> wrote:
->>>> Hi everyone,
->>>>=20
->>>> I am experiencing a weird problem. When using numa_alloc_onnode re=
-peatedly to allocate memory, it does not allocate memory on the node pa=
-ssed as an argument.
->>>>=20
->>>> Sample code:
->>>> #include <numa.h>
->>>> #include <numaif.h>
->>>> #include <iostream>
->>>> using namespace std;
->>>>=20
->>>> void find_memory_node_for_addr(void* ptr) {
->>>>  int numa_node =3D -1;
->>>>  if(get_mempolicy(&numa_node, NULL, 0, ptr, MPOL_F_NODE | MPOL_F_A=
-DDR) < 0)
->>>>     cout << "WARNING: get_mempolicy failed" << endl;
->>>>  cout << numa_node << endl;
->>>> }
->>>>=20
->>>> int main() {
->>>>  int64_t* x;
->>>>  int64_t n =3D 5000;
->>>>  //numa_set_preferred(1);
->>>>=20
->>>>  numa_run_on_node(2);
->>>>  for(int i =3D 0; i < 20; i++) {
->>>>     size_t s =3D n * sizeof(int64_t);
->>>>     x =3D (int64_t*)numa_alloc_onnode(s, 1);
->>>>     for(int j =3D 0; j < n; j++)
->>>>        x[j] =3D j + i;
->>>>     find_memory_node_for_addr(x);
->>>>  }
->>>>=20
->>>>  return 0;
->>>> }
->>>>=20
->>>> Output:
->>>> 1
->>>> 1
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>> 1
->>>> 2
->>>>=20
->>>> When uncommenting the line "numa_set_preferred(1);=E2=80=9D, the o=
-utput is all 1s as expected. Am I doing something wrong? Have you seen =
-similar issues?
->>>>=20
->>>> I am running Ubuntu 12.04.5 LTS:
->>>> $ cat /proc/version
->>>> Linux version 3.2.0-29-generic (buildd@allspice) (gcc version 4.6.=
-3 (Ubuntu/Linaro 4.6.3-1ubuntu5) ) #46-Ubuntu SMP Fri Jul 27 17:03:23 U=
-TC 2012
->>>>=20
->>>> I am using libnuma 2.0.10 but I=E2=80=99ve had the same problem wi=
-th 2.0.8~rc3-1.
->>>>=20
->>>> Thank you very much,
->>>> Andres
->>>> --
->>>> To unsubscribe from this list: send the line "unsubscribe linux-nu=
-ma" in
->>>> the body of a message to majordomo@vger.kernel.org
->>>> More majordomo info at  http://vger.kernel.org/majordomo-info.html
->>>=20
->>> Hi Andres
->>>=20
->>> Can you try to use strict policy by calling numa_set_strict?
->>>=20
->>> If you comment out setting the preferred node, the default policy i=
-s
->>> in action (I assume you did no change it, not for the process, not
->>> system wide) which is preferred also.
->>> But here you set preferred to a specific node and manual says, the
->>> default for process is to allocate on the node it runs.
->>> So I wonder what is the cpu affinity for this process looks like...
->>> Also maybe just to confirm you can check the policy from within you=
-r
->>> running code?
->>>=20
->>> Can you also post the machine NUMA config?
->>>=20
->>> --
->>> Elena
->>=20
->>=20
->=20
->=20
->=20
-> --=20
-> Elena
+Through the sysctl kernel.numa_balancing, I've ran some benchmarks and
+the performance with the balancing turned *off* was consistently better.
+A general figure was 50% slower with balancing on, but in one particular
+case it got 10 times slower.
 
+AFAIK, none of the benchmarks are NUMA-aware, so I was expecting some
+kind of performance gain. In the case any are in fact NUMA-aware, I
+could understand a slight performance loss, but just slight: since the
+scan period adapts to the ratio of local/remote faults, it should
+quickly understand that memory placement is already optimal and increase
+the scan period so that the overhead is small.
+
+I would appreciate if someone could help me find what's causing this
+behavior.
+
+I'm running on CentOS 6.5 with Linux 3.17.1 (self compiled).
+
+Below is some stuff that might be useful. If you need anything else,
+just tell me.
+
+Thank you,
+Martin
+
+$ for x in /proc/sys/kernel/numa_balancing* ; do echo $x ; cat $x; done
+/proc/sys/kernel/numa_balancing
+32768
+/proc/sys/kernel/numa_balancing_scan_delay_ms
+1000
+/proc/sys/kernel/numa_balancing_scan_period_max_ms
+60000
+/proc/sys/kernel/numa_balancing_scan_period_min_ms
+1000
+/proc/sys/kernel/numa_balancing_scan_size_mb
+256
+(I tried playing with differents values of scan size, but it didn't made mu=
+ch=20
+of a difference)
+
+$ numactl --hardware
+available: 4 nodes (0,2,4,6)
+node 0 cpus: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+node 0 size: 16076 MB
+node 0 free: 15713 MB
+node 2 cpus: 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31
+node 2 size: 16157 MB
+node 2 free: 15903 MB
+node 4 cpus: 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47
+node 4 size: 16157 MB
+node 4 free: 15998 MB
+node 6 cpus: 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63
+node 6 size: 16141 MB
+node 6 free: 15941 MB
+node distances:
+node   0   2   4   6=20
+  0:  10  16  16  16=20
+  2:  16  10  16  16=20
+  4:  16  16  10  16=20
+  6:  16  16  16  10
+
+$ grep NUMA .config
+CONFIG_ARCH_SUPPORTS_NUMA_BALANCING=3Dy
+CONFIG_ARCH_WANTS_PROT_NUMA_PROT_NONE=3Dy
+CONFIG_ARCH_USES_NUMA_PROT_NONE=3Dy
+CONFIG_NUMA_BALANCING_DEFAULT_ENABLED=3Dy
+CONFIG_NUMA_BALANCING=3Dy
+# CONFIG_X86_NUMACHIP is not set
+CONFIG_NUMA=3Dy
+CONFIG_AMD_NUMA=3Dy
+CONFIG_X86_64_ACPI_NUMA=3Dy
+# CONFIG_NUMA_EMU is not set
+CONFIG_USE_PERCPU_NUMA_NODE_ID=3Dy
+CONFIG_ACPI_NUMA=3Dy
+
+$ cat /proc/cpuinfo
+processor       : 0
+vendor_id       : AuthenticAMD
+cpu family      : 21
+model           : 1
+model name      : AMD Opteron(TM) Processor 6272
+stepping        : 2
+microcode       : 0x6000629
+cpu MHz         : 1400.000
+cache size      : 2048 KB
+physical id     : 0
+siblings        : 16
+core id         : 0
+cpu cores       : 8
+apicid          : 32
+initial apicid  : 0
+fpu             : yes
+fpu_exception   : yes
+cpuid level     : 13
+wp              : yes
+flags           : fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge
+mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext
+fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl nonstop_tsc
+extd_apicid amd_dcm aperfmperf pni pclmulqdq monitor ssse3 cx16 sse4_1
+sse4_2 popcnt aes xsave avx lahf_lm cmp_lega
+cy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs
+xop skinit wdt lwp fma4 nodeid_msr topoext perfctr_core perfctr_nb arat
+cpb hw_pstate npt lbrv svm_lock nrip_save tsc_scale vmcb_clean
+flushbyasid decodeassists pausefilter pfthreshold
+bugs            : fxsave_leak
+bogomips        : 4200.06
+TLB size        : 1536 4K pages
+clflush size    : 64
+cache_alignment : 64
+address sizes   : 48 bits physical, 48 bits virtual
+power management: ts ttp tm 100mhzsteps hwpstate cpb
+(63 other just like this)
+
+$ cat /proc/meminfo
+MemTotal:       66083340 kB
+MemFree:        64445100 kB
+MemAvailable:   64477352 kB
+Buffers:          172848 kB
+Cached:           132988 kB
+SwapCached:            0 kB
+Active:           857468 kB
+Inactive:          70176 kB
+Active(anon):     621996 kB
+Inactive(anon):        8 kB
+Active(file):     235472 kB
+Inactive(file):    70168 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:      65535996 kB
+SwapFree:       65535996 kB
+Dirty:                28 kB
+Writeback:             0 kB
+AnonPages:        692268 kB
+Mapped:            21468 kB
+Shmem:               200 kB
+Slab:             182152 kB
+SReclaimable:      96752 kB
+SUnreclaim:        85400 kB
+KernelStack:       13120 kB
+PageTables:         5928 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:    98577664 kB
+Committed_AS:    1363304 kB
+VmallocTotal:   34359738367 kB
+VmallocUsed:      400824 kB
+VmallocChunk:   34309010120 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:    665600 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+DirectMap4k:      160128 kB
+DirectMap2M:     5064704 kB
+DirectMap1G:    61865984 kB
+
+--RnlQjJ0d97Da+TV1
+Content-Type: application/pgp-signature
+
+-----BEGIN PGP SIGNATURE-----
+Version: GnuPG v2
+
+iQIcBAABCAAGBQJUTonHAAoJEKAgcdgOx8KDLocP/0+qN435yF+Nj8ht7DuaPk4v
+PJOTcOknrarixOq9ABmCAmskKFUlWB+4Jf9hEZARwWYpqUP0jRQW9lXG7D8BpOBV
+LpDaSoBuuQIeX5i1KTyndEEpuwbD1XQWRLOak7LV4x26pTn1IgoGgdNof/OGMt8s
+xXvbjcceoT8gEGBAuvZ+ofCHGGG5Z5MoJErOl+jTaDqzg9NzqXz+05M1wZbL6P0Z
+Q3Uup+2FP5qdI5R4NBUxsFvuiaf6AFoUm0fqlRAoxa6znnTfBlcmePI+hu2bAWCY
+erYeEWjXuSjWnk4//+Tod3qRu7ra1ogWspR5d9dHbNi/YQjIOeJ02oGPPHRfgmR5
+dx7bi7zbhs/WeIAXN7OLzEFHJqcSwLK+DNGdcrMhggFuiHlRZ4cfPYtw0OMI2Tme
+Zje78uTbrt3SWcgXwbNKaAR+Vx6/bJf4pxgUC8EqbQkYJApKNmKsry+ITF/o4Gm5
+oWnREWKtQ0EtJ/V5UF/O1OtUwy7QDb7G4bUqlaK4pmnQZmHawEn3bw2ZV7pssFRS
+sS5HrEAGcV10oxBgADrhqcws+3ertBRniybku5tbbZVydaUWqFDHNg3rBhCvEUrG
+jxOsTMaIN6ffKaiQbA1FQ6w/rjt0cgdocOO4tCOqFn05dIkJE/CJg4RFLbddJjC1
+gxKMV3zZ5kLpXMwOVaJr
+=ys5w
+-----END PGP SIGNATURE-----
+
+--RnlQjJ0d97Da+TV1--
