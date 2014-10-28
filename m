@@ -1,74 +1,128 @@
-From: Martin Ichilevici de Oliveira <iomartin@iomartin.net>
+From: Andreas Hollmann <hollmann@in.tum.de>
 Subject: Re: NUMA balancing degrading performance
-Date: Mon, 27 Oct 2014 19:27:34 -0200
-Message-ID: <20141027212734.GB31696@gamayun>
+Date: Tue, 28 Oct 2014 22:57:37 +0100
+Message-ID: <CAGz0_-35AVgP_wVn_Br0+sNwXE8dCzD3y7P0pjwmK+A9tyHzLA@mail.gmail.com>
 References: <20141027180703.GA31696@gamayun>
- <CAGz0_-3ukQGieAQ_NjcW6W9A2R3u5kCUxr4NETy5Z28srsxcNw@mail.gmail.com>
+	<CAGz0_-3ukQGieAQ_NjcW6W9A2R3u5kCUxr4NETy5Z28srsxcNw@mail.gmail.com>
+	<20141027212734.GB31696@gamayun>
 Mime-Version: 1.0
-Content-Type: multipart/signed; micalg=pgp-sha256;
-	protocol="application/pgp-signature"; boundary="mojUlQ0s9EVzWg2t"
 Return-path: <linux-numa-owner@vger.kernel.org>
-Content-Disposition: inline
-In-Reply-To: <CAGz0_-3ukQGieAQ_NjcW6W9A2R3u5kCUxr4NETy5Z28srsxcNw@mail.gmail.com>
+In-Reply-To: <20141027212734.GB31696@gamayun>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-To: Andreas Hollmann <hollmann@in.tum.de>
-Cc: linux-numa@vger.kernel.org
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: Martin Ichilevici de Oliveira <iomartin@iomartin.net>
+Cc: linux-numa <linux-numa@vger.kernel.org>
 
+Hi Martin,
 
---mojUlQ0s9EVzWg2t
-Content-Type: text/plain; charset=us-ascii
-Content-Disposition: inline
-Content-Transfer-Encoding: quoted-printable
+I had some time to run NPB.
 
-Hello Andreas,
+LU-HP is not available in NPB 3.3.1, so I used LU instead.
 
-Thank you for your reply. Please check my comments inline.
+Here are my results:
 
-> it would be good to know which applications/benchmarks you were running.
->=20
-> Have you tried out some well known and open source benchmarks?
->=20
-> NAS Parallel Benchmarks -
-> http://www.nas.nasa.gov/publications/npb.html (Fortran Code)
-> NPB2.3-omp-C.tgz (C version NPB in OpenMP) -
-> http://www.hpcs.cs.tsukuba.ac.jp/omni-compiler/download/NPB2.3-omp-C.tgz
-> Stream - http://www.cs.virginia.edu/stream/FTP/Code/stream.c
+LU Benchmark Completed.
+ Class           =                        C
+ Size            =            162x 162x 162
+ Iterations      =                      250
+ Time in seconds =                    XX.XX
+ Total threads   =                       80
+ Avail threads   =                       80
+ Mop/s total     =                 51420.84
+ Mop/s/thread    =                   642.76
+ Operation type  =           floating point
+ Verification    =               SUCCESSFUL
+ Version         =                    3.3.1
+ Compile date    =              28 Oct 2014
 
-Sorry, I should have mentioned that. I tried some NAS benchmarks:=20
-bt, sp and lu-hp. bt and sp were around 60% slower with the balancing
-turned on, and lu-hp was 10 times slower.
+ Compile options:
+    F77          = gfortran
+    FLINK        = $(F77)
+    F_LIB        = (none)
+    F_INC        = (none)
+    FFLAGS       = -O3 -fopenmp -mcmodel=medium
+    FLINKFLAGS   = -O3 -fopenmp
+    RAND         = (none)
 
-I also ran Lulesh, which was roughly 100% slower with the balancing
-turned on.
+With numa balance disabled :
+(sudo bash -c "echo 0 > /proc/sys/kernel/numa_balancing"):
 
-> Do you have "numad" running on your machine? If it is running you
-> should stop it.
+1st run:  Time in seconds =                    39.65
+2nd run:  Time in seconds =                    39.47
+3rd run:  Time in seconds =                    41.31
+4th run:  Time in seconds =                    40.42
 
-I checked and it's not running.
+The measurements without numa balance are stable and around 40 sec.
 
-Cheers,
-Martin
+With numa balance enabled
+(sudo bash -c "echo 1 > /proc/sys/kernel/numa_balancing"):
 
---mojUlQ0s9EVzWg2t
-Content-Type: application/pgp-signature
+1st run: Time in seconds =                    53.89
+2nd run: Time in seconds =                    51.95
+3rd run: Time in seconds =                    56.22
+4th run: Time in seconds =                    64.20
 
------BEGIN PGP SIGNATURE-----
-Version: GnuPG v2
+Enabling this option increases the runtime by more then 50 % in the worst case.
 
-iQIcBAABCAAGBQJUTrjGAAoJEKAgcdgOx8KDBL4QAK7NpZankPzqoYa4OjXNfblU
-/dUbnxOdk6/uVxFuCdX3UEjtK30EvSb8kQwg47X4I3elhocWUs2c9gQD8Af6qZh+
-fzYgfRWxcGbWsEUn9mB9VpORyjmuQZ9HJNuYfpgqCtrbEhLalS4qOzFOCwerDnrU
-9CGxBWPuQmrthjv479CGwYnmea6xVf/j30KiWqZiuBapq0eLmorN5aewydonRuLs
-vayN+5/O9looghuD10x3g8yjfB5FKMYSoNl6TdaY3j2+b4HYhkxJeWkT9c5d2PmI
-+fRmQczyCedivsFSIxzZJ6yksOOjXak/DFF63vgduPIcQbCaiGvaFDUF1NvK63s0
-b0Ny1qerBgfRrGidlcFxWkSHcCf2fGAN0y7FcxYXqyenEbwIwFvz/hZPBPeahJn7
-/RqWDJn/ia++t8OQONQHXBkrbfCQAo6ZFLS6PW0pX5VKLHzXLyNkEsKQm7I7QkeE
-J30796WLPQe9X9UnkbxIC8eLoenLHzSE+Su9OCCvVK+OJ78Z1lTdlO7c8UOK2PuK
-EKe782YScIsf5v69e8YRwIbiLDN5Pjc7FPsptn2IBOw7s74FO1PuWvL0OQI2fcP9
-sIZJmdwiI9h8M4Cp2MKIwmzRf2KEL+e3CwwJRJQY7vMNY4qm3EuOHDSTDtk7r/CJ
-EmewAqzeQVkrM/wyxxX4
-=cFnl
------END PGP SIGNATURE-----
+Here is some information about the hardware:
 
---mojUlQ0s9EVzWg2t--
+Kernel: Linux inwest 3.16.4-1-ARCH #1 SMP PREEMPT Mon Oct 6 08:22:27
+CEST 2014 x86_64 GNU/Linux
+CPU: Intel(R) Xeon(R) CPU E7- 4850  @ 2.00GHz
+
+numactl --hardware
+available: 4 nodes (0-3)
+node 0 cpus: 0 1 2 3 4 5 6 7 8 9 40 41 42 43 44 45 46 47 48 49
+node 0 size: 64427 MB
+node 0 free: 63912 MB
+node 1 cpus: 10 11 12 13 14 15 16 17 18 19 50 51 52 53 54 55 56 57 58 59
+node 1 size: 64509 MB
+node 1 free: 64066 MB
+node 2 cpus: 20 21 22 23 24 25 26 27 28 29 60 61 62 63 64 65 66 67 68 69
+node 2 size: 64509 MB
+node 2 free: 63987 MB
+node 3 cpus: 30 31 32 33 34 35 36 37 38 39 70 71 72 73 74 75 76 77 78 79
+node 3 size: 64509 MB
+node 3 free: 64035 MB
+node distances:
+node   0   1   2   3
+  0:  10  21  21  21
+  1:  21  10  21  21
+  2:  21  21  10  21
+  3:  21  21  21  10
+
+Regards,
+Andreas
+
+2014-10-27 22:27 GMT+01:00 Martin Ichilevici de Oliveira
+<iomartin@iomartin.net>:
+> Hello Andreas,
+>
+> Thank you for your reply. Please check my comments inline.
+>
+>> it would be good to know which applications/benchmarks you were running.
+>>
+>> Have you tried out some well known and open source benchmarks?
+>>
+>> NAS Parallel Benchmarks -
+>> http://www.nas.nasa.gov/publications/npb.html (Fortran Code)
+>> NPB2.3-omp-C.tgz (C version NPB in OpenMP) -
+>> http://www.hpcs.cs.tsukuba.ac.jp/omni-compiler/download/NPB2.3-omp-C.tgz
+>> Stream - http://www.cs.virginia.edu/stream/FTP/Code/stream.c
+>
+> Sorry, I should have mentioned that. I tried some NAS benchmarks:
+> bt, sp and lu-hp. bt and sp were around 60% slower with the balancing
+> turned on, and lu-hp was 10 times slower.
+>
+> I also ran Lulesh, which was roughly 100% slower with the balancing
+> turned on.
+>
+>> Do you have "numad" running on your machine? If it is running you
+>> should stop it.
+>
+> I checked and it's not running.
+>
+> Cheers,
+> Martin
