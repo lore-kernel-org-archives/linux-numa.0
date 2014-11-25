@@ -1,7 +1,7 @@
 From: Andreas Hollmann <hollmann@in.tum.de>
 Subject: Re: Some performance figure questions.
-Date: Tue, 25 Nov 2014 18:35:32 +0100
-Message-ID: <CAGz0_-3VMiax8etDKOa71+TN=yREu93Xe-oOVqY1dAyswxfc1Q@mail.gmail.com>
+Date: Tue, 25 Nov 2014 23:42:44 +0100
+Message-ID: <CAGz0_-3rWiDsnYsieaYpwd5engsBgVuh6ihiz2N38JDFy6iAZA@mail.gmail.com>
 References: <loom.20141125T161027-622@post.gmane.org>
 Mime-Version: 1.0
 Content-Transfer-Encoding: QUOTED-PRINTABLE
@@ -13,12 +13,15 @@ Content-Type: text/plain; charset="windows-1252"
 To: 
 Cc: linux-numa <linux-numa@vger.kernel.org>
 
+Sorry for sending this email twice. There was a problem with
+character encoding "=3D" was replaced by "=3D3D".
+
 Hi,
 
 it looks reasonable if you are using only a single core to do the test.
 
 The interconnect bandwidth is usually lower then the
-memory controller bandwidth, so there always this bottleneck.
+memory controller bandwidth, so there is always this bottleneck.
 
 With many/most architectures (especially Nehalem / Westmere) you cannot
 saturate all the memory bandwith with only a single core, so you
@@ -30,30 +33,31 @@ accessing memory on node 1 and running the application on node 0.
 This is what I've tried out:
 
 wget www.cs.virginia.edu/stream/FTP/Code/stream.c
-gcc -fopenmp -mcmodel=3D3Dmedium -O -DSTREAM_ARRAY_SIZE=3D3D134217728
--DNTIMES=3D3D20 stream.c -o stream.1GiB.20
+gcc -fopenmp -mcmodel=3Dmedium -O -DSTREAM_ARRAY_SIZE=3D134217728
+-DNTIMES=3D20 stream.c -o stream.1GiB.20
 
-#########################################################
+##############################
+###########################
 
-numactl --cpunodebind=3D3D0 --membind=3D3D0  ./stream.1GiB.20
+numactl --cpunodebind=3D0 --membind=3D0  ./stream.1GiB.20
 -------------------------------------------------------------
 STREAM version $Revision: 5.10 $
 -------------------------------------------------------------
 This system uses 8 bytes per array element.
 -------------------------------------------------------------
-Array size =3D3D 134217728 (elements), Offset =3D3D 0 (elements)
-Memory per array =3D3D 1024.0 MiB (=3D3D 1.0 GiB).
-Total memory required =3D3D 3072.0 MiB (=3D3D 3.0 GiB).
+Array size =3D 134217728 (elements), Offset =3D 0 (elements)
+Memory per array =3D 1024.0 MiB (=3D 1.0 GiB).
+Total memory required =3D 3072.0 MiB (=3D 3.0 GiB).
 Each kernel will be executed 20 times.
  The *best* time for each kernel (excluding the first iteration)
  will be used to compute the reported bandwidth.
 -------------------------------------------------------------
-Number of Threads requested =3D3D 20
-Number of Threads counted =3D3D 20
+Number of Threads requested =3D 20
+Number of Threads counted =3D 20
 -------------------------------------------------------------
 Your clock granularity/precision appears to be 1 microseconds.
 Each test below will take on the order of 104100 microseconds.
-   (=3D3D 104100 clock ticks)
+   (=3D 104100 clock ticks)
 Increase the size of the arrays if this shows that
 you are not getting at least 20 clock ticks per test.
 -------------------------------------------------------------
@@ -73,25 +77,25 @@ s
 
 #########################################################
 
-numactl --cpunodebind=3D3D0 --membind=3D3D1  ./stream.1GiB.20
+numactl --cpunodebind=3D0 --membind=3D1  ./stream.1GiB.20
 -------------------------------------------------------------
 STREAM version $Revision: 5.10 $
 -------------------------------------------------------------
 This system uses 8 bytes per array element.
 -------------------------------------------------------------
-Array size =3D3D 134217728 (elements), Offset =3D3D 0 (elements)
-Memory per array =3D3D 1024.0 MiB (=3D3D 1.0 GiB).
-Total memory required =3D3D 3072.0 MiB (=3D3D 3.0 GiB).
+Array size =3D 134217728 (elements), Offset =3D 0 (elements)
+Memory per array =3D 1024.0 MiB (=3D 1.0 GiB).
+Total memory required =3D 3072.0 MiB (=3D 3.0 GiB).
 Each kernel will be executed 20 times.
  The *best* time for each kernel (excluding the first iteration)
  will be used to compute the reported bandwidth.
 -------------------------------------------------------------
-Number of Threads requested =3D3D 20
-Number of Threads counted =3D3D 20
+Number of Threads requested =3D 20
+Number of Threads counted =3D 20
 -------------------------------------------------------------
 Your clock granularity/precision appears to be 1 microseconds.
 Each test below will take on the order of 146572 microseconds.
-   (=3D3D 146572 clock ticks)
+   (=3D 146572 clock ticks)
 Increase the size of the arrays if this shows that
 you are not getting at least 20 clock ticks per test.
 -------------------------------------------------------------
@@ -111,28 +115,28 @@ s
 
 
 It can get even worse if the local and the remote CPUs are accessing
-memory on a single node. I get arround 50 % of the bandwidth, which
+memory on  single node. I get arround 50 % of the bandwidth, which
 makes sense using 1 instead of 2 memory controllers.
 
-numactl --cpunodebind=3D3D0,1 --membind=3D3D1  ./stream.1GiB.20
+numactl --cpunodebind=3D0,1 --membind=3D1  ./stream.1GiB.20
 -------------------------------------------------------------
 STREAM version $Revision: 5.10 $
 -------------------------------------------------------------
 This system uses 8 bytes per array element.
 -------------------------------------------------------------
-Array size =3D3D 134217728 (elements), Offset =3D3D 0 (elements)
-Memory per array =3D3D 1024.0 MiB (=3D3D 1.0 GiB).
-Total memory required =3D3D 3072.0 MiB (=3D3D 3.0 GiB).
+Array size =3D 134217728 (elements), Offset =3D 0 (elements)
+Memory per array =3D 1024.0 MiB (=3D 1.0 GiB).
+Total memory required =3D 3072.0 MiB (=3D 3.0 GiB).
 Each kernel will be executed 20 times.
  The *best* time for each kernel (excluding the first iteration)
  will be used to compute the reported bandwidth.
 -------------------------------------------------------------
-Number of Threads requested =3D3D 40
-Number of Threads counted =3D3D 40
+Number of Threads requested =3D 40
+Number of Threads counted =3D 40
 -------------------------------------------------------------
 Your clock granularity/precision appears to be 1 microseconds.
 Each test below will take on the order of 121801 microseconds.
-   (=3D3D 121801 clock ticks)
+   (=3D 121801 clock ticks)
 Increase the size of the arrays if this shows that
 you are not getting at least 20 clock ticks per test.
 -------------------------------------------------------------
@@ -152,25 +156,25 @@ s
 
 #########################################################
 
-numactl --cpunodebind=3D3D0,1 --membind=3D3D0,1  ./stream.1GiB.20
+numactl --cpunodebind=3D0,1 --membind=3D0,1  ./stream.1GiB.20
 -------------------------------------------------------------
 STREAM version $Revision: 5.10 $
 -------------------------------------------------------------
 This system uses 8 bytes per array element.
 -------------------------------------------------------------
-Array size =3D3D 134217728 (elements), Offset =3D3D 0 (elements)
-Memory per array =3D3D 1024.0 MiB (=3D3D 1.0 GiB).
-Total memory required =3D3D 3072.0 MiB (=3D3D 3.0 GiB).
+Array size =3D 134217728 (elements), Offset =3D 0 (elements)
+Memory per array =3D 1024.0 MiB (=3D 1.0 GiB).
+Total memory required =3D 3072.0 MiB (=3D 3.0 GiB).
 Each kernel will be executed 20 times.
  The *best* time for each kernel (excluding the first iteration)
  will be used to compute the reported bandwidth.
 -------------------------------------------------------------
-Number of Threads requested =3D3D 40
-Number of Threads counted =3D3D 40
+Number of Threads requested =3D 40
+Number of Threads counted =3D 40
 -------------------------------------------------------------
 Your clock granularity/precision appears to be 1 microseconds.
 Each test below will take on the order of 56900 microseconds.
-   (=3D3D 56900 clock ticks)
+   (=3D 56900 clock ticks)
 Increase the size of the arrays if this shows that
 you are not getting at least 20 clock ticks per test.
 -------------------------------------------------------------
