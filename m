@@ -1,54 +1,66 @@
-From: Serge A <serge.ayoun@gmail.com>
-Subject: Memory policy change handling and callbacks for a new HW feature
-Date: Wed, 26 Nov 2014 15:12:39 +0000 (UTC)
-Message-ID: <loom.20141126T155624-469@post.gmane.org>
+From: Martin Ichilevici de Oliveira <iomartin@iomartin.net>
+Subject: Interleaved allocation
+Date: Mon, 8 Dec 2014 17:14:28 -0200
+Message-ID: <20141208191428.GD7371@gamayun>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+Content-Type: multipart/signed; micalg=pgp-sha256;
+	protocol="application/pgp-signature"; boundary="a2FkP9tdjPU2nyhF"
 Return-path: <linux-numa-owner@vger.kernel.org>
+Content-Disposition: inline
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
 To: linux-numa@vger.kernel.org
 
-We are trying to see how to adapt a new hardware feature (of our) with NUMA.
 
-This feature takes ownership of an area of kernel memory which, in NUMA 
-machine, is spread among the different nodes; one in each node. This means 
-with two nodes -> two areas, four nodes -> four areas...
+--a2FkP9tdjPU2nyhF
+Content-Type: text/plain; charset=us-ascii
+Content-Disposition: inline
 
-These areas are managed by a kernel driver.
+Hello,
 
-A user application can make use of this HW feature by allocating (via the 
-driver by mean of IO_CTRL) a buffer from these areas.
+I'm trying to understand what's the exact behavior of the
+interleaved allocation in libnuma. I have two questions, the first
+regarding numa_alloc_interleaved() and the second regarding numactl.
+Suppose I'm running in a 4-node machine.
 
-In this case we would have (at the application level) a vma mapped to the 
-just reserved buffer.
+1. What happens when I try to allocate 100 pages with a call like this:
 
-We want to associate these buffers to the right node according to the 
-memory policy.
+numa_alloc_interleaved(100 * numa_pagesize())
 
-The 'mapped vma to the buffer' design is very convenient as changing the 
-memory policy of the buffer address range (mbind API) 
+I can think of two possible allocation schemes:
+a. Pages 0-24 are allocated to node 0, pages 25-49 are allocated to
+node 1, pages 50-74 are allocated on node 2 and pages 75-99 are
+allocated on node 3.
 
-causes a calls to the driver via vm_operations_struct.set_policy callback 
-and we can then take the right action; moving buffer to other nodes.
+b. Pages 0,4,8... are allocated on node 0, pages 1,5,9... are
+allocated on node 1 and so on
 
+2. What's the effect of using numactl --interleaved=0,1,2,3 -- ./myprog?
+I would assume it "substitutes" any malloc's to
+numa_alloc_interleaved(), but I'm not sure if it's just that.
 
+Thank you,
+Martin
 
-A problem occurs when the policy is being changed at the process scope, for 
-example numa_set_membind() API call. In this case we do not get any 
-callback and I do not see how we can handle this policy change when it 
-happens.
+--a2FkP9tdjPU2nyhF
+Content-Type: application/pgp-signature
 
-We registered to vm_operations_struct.migrate callback, but I could not see 
-any invocation of it either.
+-----BEGIN PGP SIGNATURE-----
+Version: GnuPG v2
 
+iQIcBAABCAAGBQJUhfiUAAoJEKAgcdgOx8KDqjoP/1EJwdpUcxx2wdl3Aqgue5eS
+z8ORHMNiHSDx5La/fTkMcl+X/4hCack+inliA+uo5pv9lScCb203dcgCi31geAaq
+DGYTCSBOBrPVZx3PZ/50gaJ5R63axMuMpGv3Y93G9usE05i251VdJsehRDbEcQLd
+3iWDUtLgcSpUgVHOhAojhYdjg+2Ja4ZKPgbXONcYS5Turv/xF0tqxVcOV/vp/1S4
+JlhI45FvV0G332IE/u5KLfXZHF2ovCdKOA7NmmLzw+r7JcnV3NttA2FrZFIKmpTR
+enx93XsN3i6l1Nx3Pr+AOkbVZCzTK3ihjM/FPTNYQH2ywdRtTprRJpjokIjs0xPW
+/A3nsbKGc0uWyi5a/RRr+Pfz8C6mU8VVrVgQcuMOcTKuBM70hjs2kV/4KwcKzeAq
+D/xD9ROR5YgJGAdCz8PbnNAFWtvkQRyEW5EIPBNzrqCGWFyI78pXmylKjVFD/2Qq
+k9seYyxDaih5isq+FWry4FqL/QvyGNy0+/UxVhjTBKcRKAfvdFcGz4iwNuzOsyYo
+BHuSyaFwjiq9bC+/316RJ9VmEkxqpj+egX+iNzxm41ifi2C8YK4apFKklgX9hcyk
+5dxiEFcE9q1yPc5Cp3ftAEsRZpmqpoNWHLnwiDZTaJyWrEjvGZy+cNZGO3lVX5wn
+sjNr6VhjZmSRA9q1w/Qj
+=yHIJ
+-----END PGP SIGNATURE-----
 
-
-Does anyone have a suggestion about the right way to handle this?
-
-
-
-Thanks,
-
-Serge
+--a2FkP9tdjPU2nyhF--
