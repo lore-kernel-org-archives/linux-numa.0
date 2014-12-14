@@ -1,32 +1,47 @@
-From: Ganapatrao Kulkarni <gpkulkarni@gmail.com>
-Subject: Memory latency tests on NUMA
-Date: Sat, 13 Dec 2014 17:30:20 -0800
-Message-ID: <CAFpQJXV5C_bQ9MHCtZKN9452zBkSgdq8DqgF_pQ+cekNDvGUKQ@mail.gmail.com>
+From: Chris Worley <worleys@gmail.com>
+Subject: Re: Memory latency tests on NUMA
+Date: Sun, 14 Dec 2014 06:10:09 -1000
+Message-ID: <CANWz5fjCirpRHduYzHZExhYA+aKKaWzzn1fKq+y3Bsn4-NHDeg@mail.gmail.com>
+References: <CAFpQJXV5C_bQ9MHCtZKN9452zBkSgdq8DqgF_pQ+cekNDvGUKQ@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
         d=gmail.com; s=20120113;
-        h=mime-version:date:message-id:subject:from:to:content-type;
-        bh=pe+NIMfPrg4tU7lR4P/fPz/WkdfuNS7nOMYj8G2DjY4=;
-        b=P3Ed0vhYflx3bDljkSc/Y51OrAPYK1LGw92YTy3+maCM3yyyK3J4LlUps3MCZTwQgj
-         d3FS0ia6hXjXeZwAUeOlVwtknAYDNlYAefy0Re31wmXwLf5nJinCDEdAnH69LD0Qe9ja
-         dUydXRByjyLqUt+KEyRlJ09SCLvvKKDxwAX1yELeoWxZQ2xh0MZs4MUB9nx2xUEgeXET
-         BrNSfA6kUs7jLLoOYd04Ed0UlKND2GVZwKL/c8h1vOroOal8JvVwHvitsSe4LmcVMbRA
-         ZJ/xn3d4rwcPPE7BMzT9HHpqLmP78+xN0Tb54qUwNTwIOs4sxvT923f3a6FyBKrwDJ3i
-         pGoA==
+        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
+         :cc:content-type;
+        bh=+Vscz9UYzoZT6nMUmXtiJf+Hak1lb9LOnSelP+oxii8=;
+        b=GU923fT4Hd1ELcR1GF0IeFDWr71VeUIfSD9ucM9R/1u3GrC/Ej5XxuK6auJClbLibC
+         2AWegXBjipOEVksTeNL7Uzbf6FKXpft13EjCJSPqkPRcv2oZ6eDaxLWbABwf2aN3vSM7
+         5RUe38/x5/T+ZO3IJGTUNrONx03CK4p20Z3H8rRdZsCYzjw2ome0ImGxlt5rR1RRm9Vi
+         +ybNNakGmu3TQ69SgbGBJMwhhCVKgGYCZoBe+P7jvSw3oSKbZJepO5MhYRjdShKfx1V/
+         8BVjZCj2hmHr1dTco4F23k6cKAPS79Jxkbk91KuilLzw7U1Hll8xm1NuEfNi/I5cfhLP
+         g4Gw==
+In-Reply-To: <CAFpQJXV5C_bQ9MHCtZKN9452zBkSgdq8DqgF_pQ+cekNDvGUKQ@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: Ganapatrao Kulkarni <gpkulkarni@gmail.com>
+Cc: linux-numa@vger.kernel.org
 
-Hi,
+I've always used "stream" (http://www.cs.virginia.edu/stream/) to
+measure NUMA memory throughput, but it doesn't measure latency.  You'd
+be surprised how many systems and memory configurations don't get peak
+performance.
 
-are there any tests which we can run to get the inter node memory
-read/write latency on numa system.
-
-is lmbench works well with NUMA kernel, if i a use with numactl command?
-any one tried?
-
-thanks
-ganapat
+On Sat, Dec 13, 2014 at 3:30 PM, Ganapatrao Kulkarni
+<gpkulkarni@gmail.com> wrote:
+> Hi,
+>
+> are there any tests which we can run to get the inter node memory
+> read/write latency on numa system.
+>
+> is lmbench works well with NUMA kernel, if i a use with numactl command?
+> any one tried?
+>
+> thanks
+> ganapat
+> --
+> To unsubscribe from this list: send the line "unsubscribe linux-numa" in
+> the body of a message to majordomo@vger.kernel.org
+> More majordomo info at  http://vger.kernel.org/majordomo-info.html
