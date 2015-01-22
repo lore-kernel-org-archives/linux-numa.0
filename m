@@ -1,86 +1,53 @@
-From: Cliff Wickman <cpw@sgi.com>
-Subject: Re: [PATCH] libnuma: add check for return value of numa_node_to_cpus
-Date: Mon, 19 Jan 2015 10:44:16 -0600
-Message-ID: <20150119164416.GA28086@sgi.com>
-References: <1421225627-9272-1-git-send-email-pholasek@redhat.com>
+From: Martin Ichilevici de Oliveira <iomartin@iomartin.net>
+Subject: NUMA page migration: blocking or non-blocking?
+Date: Thu, 22 Jan 2015 17:50:28 -0200
+Message-ID: <20150122192737.GA3494@gamayun>
 Mime-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha256;
+	protocol="application/pgp-signature"; boundary="gj572EiMnwbLXET9"
 Return-path: <linux-numa-owner@vger.kernel.org>
 Content-Disposition: inline
-In-Reply-To: <1421225627-9272-1-git-send-email-pholasek@redhat.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Petr Holasek <pholasek@redhat.com>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
 
-Hi Petr,
 
-Thanks for the patch.
-Sorry for the delay.  I'm getting used to a new work flow for
-numactl/libnuma source. (it is also now at https://github.com/numactl/numactl)
+--gj572EiMnwbLXET9
+Content-Type: text/plain; charset=us-ascii
+Content-Disposition: inline
 
-I started a new release candidate series for 2.0.11:
-  ftp://oss.sgi.com/www/projects/libnuma/download/
-   your patch is in   numactl-2.0.11-rc1.tar.gz
+Hello,
 
-Your patch is important for machines with non-contiguos node numbers, and
-I don't seem to have a system to test that.  So I'm depending on all interested
-parties to test it.
+Is the numa_move_page(), from libnuma, blocking or non-blocking?
 
--Cliff
+Is there a non-blocking function (either from user space or kernel
+space)?
 
-On Wed, Jan 14, 2015 at 09:53:47AM +0100, Petr Holasek wrote:
-> When numa_node_to_cpu() has been called on machine with non-contiguous
-> nodes, it returned the first node which wasn't present on machine.
-> Now, return code is checked and code skips over non-existing nodes to
-> the right one.
-> 
-> Also, caching of numa_node_to_cpus_v2() result while non-zero error had
-> been returned was disabled.
-> 
-> Signed-off-by: Petr Holasek <pholasek@redhat.com>
-> ---
->  libnuma.c | 13 ++++++++++---
->  1 file changed, 10 insertions(+), 3 deletions(-)
-> 
-> diff --git a/libnuma.c b/libnuma.c
-> index 91425ae..8d7bf13 100644
-> --- a/libnuma.c
-> +++ b/libnuma.c
-> @@ -1382,8 +1382,12 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
->  		if (mask != buffer)
->  			numa_bitmask_free(mask);
->  	} else {
-> -		node_cpu_mask_v2[node] = mask;
-> -	} 
-> +		/* we don't want to cache faulty result */
-> +		if (!err)
-> +			node_cpu_mask_v2[node] = mask;
-> +		else
-> +			numa_bitmask_free(mask);
-> +	}
->  	return err; 
->  }
->  __asm__(".symver numa_node_to_cpus_v2,numa_node_to_cpus@@libnuma_1.2");
-> @@ -1405,7 +1409,10 @@ int numa_node_of_cpu(int cpu)
->  	bmp = numa_bitmask_alloc(ncpus);
->  	nnodes = numa_max_node();
->  	for (node = 0; node <= nnodes; node++){
-> -		numa_node_to_cpus_v2_int(node, bmp);
-> +		if (numa_node_to_cpus_v2_int(node, bmp) < 0) {
-> +			/* It's possible for the node to not exist */
-> +			continue;
-> +		}
->  		if (numa_bitmask_isbitset(bmp, cpu)){
->  			ret = node;
->  			goto end;
-> -- 
-> 2.1.0
+I'd like to do some tests with a non-blocking approach, if that's
+possible.
 
--- 
-Cliff Wickman
-SGI
-cpw@sgi.com
-(651)683-7524 vnet 207524
-(651)482-9347 home
+Thank you,
+Martin
+
+--gj572EiMnwbLXET9
+Content-Type: application/pgp-signature
+
+-----BEGIN PGP SIGNATURE-----
+Version: GnuPG v2
+
+iQIcBAABCAAGBQJUwVSDAAoJEKAgcdgOx8KDGecQAKqZzk3r1VOUJpK23K9U12aC
+8ej6Z024X+yc711zeMz09DPvoCxdTwe0gSO19nkYERQjuUKodWlNyHzIDcKZlLym
+zyowr3e6B+oOkJQzcMG1EkylI73dmKvGwYcBnoZX349kVNB1MW2z4zu1KcuPqU5/
+HRmJonWYZNipW7uuvgGUDO8/MJGchFxSYvXeie6Df27K/Zo3FLj/jGJbS2RsyZOk
+FrvnYu2pV1XzBsWdV57C2p/WLDPoZnO7R9p+3hz1kmNVU8Uzcn3fOsNPm/JIg7ox
+TzvTx9clsKjosUemYBzjww+GC9dwtWN+w4VmMSbEvPrEi0do8Xoxck86aJcl7/dN
+kKen11XXRrB6Q0cbNdRvVzhkg1n9s/HkQFLakWYh1/YLeqokXiAN2JB2dMS+hcIA
+yCpRPTiEGMoF7QTqFcNplwY8I6wCuDdAYOr1TmoPb1XzVOcRSp1rAV1FY7wEcNfC
+FakxsY6gPEtzNmhhgpi4PFMpi5TURHdusYQZujrT+y/Z1tZra6LZAEyNV8W8oYld
+gMEc3CSJesTnjUXM+q/C56wcND2TPidNUZH+Ow4qlxGG1BQykHS8Um6Hol8ng+rs
+pihtuiUtNlV6vKRecRDis21sf+lXcOPKNf2+OYBqAVS6Xybv8pFhPSDAqRx2/801
+t9yzSxbEjT0Pv5hCaM6g
+=WPne
+-----END PGP SIGNATURE-----
+
+--gj572EiMnwbLXET9--
