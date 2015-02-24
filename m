@@ -1,41 +1,41 @@
-From: Filipe Brandenburger <filbranden@google.com>
-Subject: Re: [PATCH] Fix a SEGV due to uninitialised mask
-Date: Wed, 18 Feb 2015 13:39:09 -0800
-Message-ID: <CADU+-uAkabE80TjG1T-20G9xCZZyMRqu89gOQtqcyFZ9vpatPg@mail.gmail.com>
-References: <1424146011-28317-1-git-send-email-daniel@numascale.com>
+From: Daniel J Blueman <daniel@numascale.com>
+Subject: numaplace tool
+Date: Tue, 24 Feb 2015 11:31:17 +0800
+Message-ID: <54EBF085.8000902@numascale.com>
 Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=google.com; s=20120113;
-        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
-         :cc:content-type;
-        bh=P/t+JyxZdhG67i/PLd08GvnzEMqIz4QwkZDU6WKYAk4=;
-        b=AWhshNf5O1sCJVQcl2QBVT9iYABx+oxosFpZcqP3QrT/lT57u0gxZ8A+jExpon8pRr
-         5d3YgDuspwk+yLER17APkbktjm7a0QpNJDbbw7/cRWkhQp62JNWisAiTwjtNnmduocpg
-         q/iJ3HW2jw7i0L3G725w83IrgylfDUAn9Twh1vOzGJurudT0ZA+p8zK6DzPOO9PM+NRp
-         qlzAxLuSIHP5kn46C6lSUIDWiqmHA98cFmdokjiVDC1FZkWo0zq8I0au50wCmhA8fZp7
-         B9TGlLW55BWZAypRFnqThV7bWZH41VNuhcyfgseaPUe0k0qUmskoe6awSyrSmnhMuum2
-         wgXQ==
-In-Reply-To: <1424146011-28317-1-git-send-email-daniel@numascale.com>
+DKIM-Signature: v=1; a=rsa-sha256; q=dns/txt; c=relaxed/relaxed; d=numascale.com; s=default;
+	h=Content-Transfer-Encoding:Content-Type:Subject:CC:To:MIME-Version:From:Date:Message-ID; bh=+JtOFdsZPnX68QOSJP1QCNASG47VMJh1gANqDRUypAs=;
+	b=Nadl6Mp8XK5GzGaSL/U7egBefIxh3j/S0+GMpjObMbrj5r0lnaL/jb8vTiRf2u/CKFC8r5GklQty/shbRuFYVp6hxFXK96uWuUmpUePTWZM65uGeu23VSL7PcBGdtppho1cRumsDkxcn/n61UpBRAWgQWmyeEFp8D353a+xT+pk=;
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Daniel J Blueman <daniel@numascale.com>
-Cc: linux-numa@vger.kernel.org, Steffen Persvold <sp@numascale.com>, Cliff Wickman <cpw@sgi.com>
+Content-Type: text/plain; charset="us-ascii"; format="flowed"
+To: Filipe Brandenburger <filbranden@google.com>, Cliff Wickman <cpw@sgi.com>, linux-numa@vger.kernel.org
+Cc: Steffen Persvold <sp@numascale.com>
 
-Hi,
+Cliff, Filipe et al,
 
-On Mon, Feb 16, 2015 at 8:06 PM, Daniel J Blueman <daniel@numascale.com> wrote:
-> As node_cpu_mask_v2 is not defined as local to the compilation unit with
-> 'static', it is not guaranteed to be initialised to zero (ie in the .bss).
-> This was leading to some SEGVs we've seen.
->
-> Also mark another internal function local to the compilation unit.
->
-> Signed-off-by: Daniel J Blueman <daniel@numascale.com>
+I've been developing a tool called numaplace [1,2] which gives run-time 
+task affinity; this is needed when booting with the 'isolcpus' kernel 
+parameter.
 
-Pushed. Thanks for the contribution!
+Secondly, it dynamically allocates (and locks out) cores at 
+task-creation time, giving a kind of run-time resource scheduling; this 
+allows users to execute OpenMP/threaded/multi-process applications 
+without preparing environment variables with explicit list of cores.
 
-Cheers,
-Filipe
+Later, I'll add NUMA locality guidance for improved spatial locality.
+
+The numactl package seems a natural place to contribute this to, yes?
+
+Many thanks!
+   Daniel
+
+--
+
+[1] https://wiki.numascale.com/tips/numaplace
+[2] https://github.com/numascale/nc-utils/tree/master/os/numaplace
+-- 
+Daniel J Blueman
+Principal Software Engineer, Numascale
