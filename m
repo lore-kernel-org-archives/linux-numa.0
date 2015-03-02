@@ -1,41 +1,63 @@
-From: Daniel J Blueman <daniel@numascale.com>
-Subject: numaplace tool
-Date: Tue, 24 Feb 2015 11:31:17 +0800
-Message-ID: <54EBF085.8000902@numascale.com>
+From: Gu Zheng <guz.fnst@cn.fujitsu.com>
+Subject: [Question] cpu<->node relationship changed with node online/offline
+Date: Mon, 2 Mar 2015 09:43:30 +0800
+Message-ID: <54F3C042.8090607@cn.fujitsu.com>
 Mime-Version: 1.0
 Content-Transfer-Encoding: 7bit
-Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; q=dns/txt; c=relaxed/relaxed; d=numascale.com; s=default;
-	h=Content-Transfer-Encoding:Content-Type:Subject:CC:To:MIME-Version:From:Date:Message-ID; bh=+JtOFdsZPnX68QOSJP1QCNASG47VMJh1gANqDRUypAs=;
-	b=Nadl6Mp8XK5GzGaSL/U7egBefIxh3j/S0+GMpjObMbrj5r0lnaL/jb8vTiRf2u/CKFC8r5GklQty/shbRuFYVp6hxFXK96uWuUmpUePTWZM65uGeu23VSL7PcBGdtppho1cRumsDkxcn/n61UpBRAWgQWmyeEFp8D353a+xT+pk=;
-Sender: linux-numa-owner@vger.kernel.org
+Return-path: <linux-acpi-owner@vger.kernel.org>
+Sender: linux-acpi-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"; format="flowed"
-To: Filipe Brandenburger <filbranden@google.com>, Cliff Wickman <cpw@sgi.com>, linux-numa@vger.kernel.org
-Cc: Steffen Persvold <sp@numascale.com>
+Content-Type: text/plain; charset="us-ascii"
+To: linux-kernel <linux-kernel@vger.kernel.org>
+Cc: linux-numa@vger.kernel.org, ACPI Devel Maling List <linux-acpi@vger.kernel.org>, Yasuaki Ishimatsu <isimatu.yasuaki@jp.fujitsu.com>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>, Tejun Heo <tj@kernel.org>, Lai Jiangshan <laijs@cn.fujitsu.com>
 
-Cliff, Filipe et al,
+Hi numa guys,
 
-I've been developing a tool called numaplace [1,2] which gives run-time 
-task affinity; this is needed when booting with the 'isolcpus' kernel 
-parameter.
+Yasuaki Ishimatsu found a phenomenon that the numa mapping (cpu<->node relationship)
+changed when hot add/remove node. 
+And this change will cause allocation failure bug to workqueue sub-system:
+...
+  SLUB: Unable to allocate memory on node 2 (gfp=0x80d0)
+  cache: kmalloc-192, object size: 192, buffer size: 192, default order: 1, min order: 0
+  node 0: slabs: 6172, objs: 259224, free: 245741
+  node 1: slabs: 3261, objs: 136962, free: 127656
+...
 
-Secondly, it dynamically allocates (and locks out) cores at 
-task-creation time, giving a kind of run-time resource scheduling; this 
-allows users to execute OpenMP/threaded/multi-process applications 
-without preparing environment variables with explicit list of cores.
+It happened in the following situation:
 
-Later, I'll add NUMA locality guidance for improved spatial locality.
+1) System Node/CPU before offline/online:
+	       | CPU
+	------------------------
+	node 0 |  0-14, 60-74
+	node 1 | 15-29, 75-89
+	node 2 | 30-44, 90-104
+	node 3 | 45-59, 105-119
 
-The numactl package seems a natural place to contribute this to, yes?
+2) A system-board (contains node2 and node3) is offline:
+	       | CPU
+	------------------------
+	node 0 |  0-14, 60-74
+	node 1 | 15-29, 75-89
 
-Many thanks!
-   Daniel
+3) A new system-board (also contains two nodes) is online, two new node
+   IDs are allocated for the two node of the SB, but the old CPU IDs
+   are allocated for the SB, here the NUMA mapping between node and CPU
+   is changed.
+   (the node of CPU#30 is changed from node#2 to node#4, for example)
+	       | CPU
+	------------------------
+	node 0 |  0-14, 60-74
+	node 1 | 15-29, 75-89
+	node 4 | 30-59
+	node 5 | 90-119
 
---
+4) now, the NUMA mapping is changed.
 
-[1] https://wiki.numascale.com/tips/numaplace
-[2] https://github.com/numascale/nc-utils/tree/master/os/numaplace
--- 
-Daniel J Blueman
-Principal Software Engineer, Numascale
+So the question is *why the NUMA mapping needs to be changed?*
+We can reuse the free CPU IDs for new cpus, why not reuse the free
+node IDs and keep the mapping the same as before?
+
+Looking forward to your response, thanks.
+
+Best regards,
+Gu
