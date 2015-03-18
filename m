@@ -1,63 +1,61 @@
-From: Gu Zheng <guz.fnst@cn.fujitsu.com>
-Subject: [Question] cpu<->node relationship changed with node online/offline
-Date: Mon, 2 Mar 2015 09:43:30 +0800
-Message-ID: <54F3C042.8090607@cn.fujitsu.com>
+From: Andreas Hollmann <hollmann@in.tum.de>
+Subject: First-Touch policy on NUMA: some pages on the wrong node
+Date: Wed, 18 Mar 2015 14:56:11 +0100
+Message-ID: <CAGz0_-3KwuT37UsYA0zAAX_J_AQpUguGDPcMaKuiV3X+rK9rOA@mail.gmail.com>
 Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <linux-acpi-owner@vger.kernel.org>
-Sender: linux-acpi-owner@vger.kernel.org
+Return-path: <linux-numa-owner@vger.kernel.org>
+Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
-To: linux-kernel <linux-kernel@vger.kernel.org>
-Cc: linux-numa@vger.kernel.org, ACPI Devel Maling List <linux-acpi@vger.kernel.org>, Yasuaki Ishimatsu <isimatu.yasuaki@jp.fujitsu.com>, KAMEZAWA Hiroyuki <kamezawa.hiroyu@jp.fujitsu.com>, Tejun Heo <tj@kernel.org>, Lai Jiangshan <laijs@cn.fujitsu.com>
+Content-Transfer-Encoding: 7bit
+To: linux-numa <linux-numa@vger.kernel.org>
 
-Hi numa guys,
+Hi,
 
-Yasuaki Ishimatsu found a phenomenon that the numa mapping (cpu<->node relationship)
-changed when hot add/remove node. 
-And this change will cause allocation failure bug to workqueue sub-system:
-...
-  SLUB: Unable to allocate memory on node 2 (gfp=0x80d0)
-  cache: kmalloc-192, object size: 192, buffer size: 192, default order: 1, min order: 0
-  node 0: slabs: 6172, objs: 259224, free: 245741
-  node 1: slabs: 3261, objs: 136962, free: 127656
-...
+im looking into memory allocation and page placement on NUMA systems.
 
-It happened in the following situation:
+My oberservation is that not all pages touched by a thread running on a certain
+node result in pages put on the node of the thread.
 
-1) System Node/CPU before offline/online:
-	       | CPU
-	------------------------
-	node 0 |  0-14, 60-74
-	node 1 | 15-29, 75-89
-	node 2 | 30-44, 90-104
-	node 3 | 45-59, 105-119
+What I did
 
-2) A system-board (contains node2 and node3) is offline:
-	       | CPU
-	------------------------
-	node 0 |  0-14, 60-74
-	node 1 | 15-29, 75-89
+- allocating memory with posix_memalign() on page boundaries.
+- pinning one thread per node (sched_setaffinity()) and initializing
+the array using OpenMP
+- checking the page placement using move_pages()
+- move pages to the node I expect
+- checking the page placement again
 
-3) A new system-board (also contains two nodes) is online, two new node
-   IDs are allocated for the two node of the SB, but the old CPU IDs
-   are allocated for the SB, here the NUMA mapping between node and CPU
-   is changed.
-   (the node of CPU#30 is changed from node#2 to node#4, for example)
-	       | CPU
-	------------------------
-	node 0 |  0-14, 60-74
-	node 1 | 15-29, 75-89
-	node 4 | 30-59
-	node 5 | 90-119
 
-4) now, the NUMA mapping is changed.
+Here is the output:
 
-So the question is *why the NUMA mapping needs to be changed?*
-We can reuse the free CPU IDs for new cpus, why not reuse the free
-node IDs and keep the mapping the same as before?
+Thread 3 initialzed 4194304 elements.
+Thread 0 initialzed 4194304 elements.
+Thread 1 initialzed 4194304 elements.
+Thread 2 initialzed 4194304 elements.
 
-Looking forward to your response, thanks.
+Each thread had the same number of elements. So it's fine.
 
-Best regards,
-Gu
+Node 0 Pages 7688
+Node 1 Pages 8192
+Node 2 Pages 8192
+Node 3 Pages 8696
+
+The pages however are not evenly distributed. The difference
+is arround 13 % (max-min/min).
+
+Node 0 Pages 8192
+Node 1 Pages 8192
+Node 2 Pages 8192
+Node 3 Pages 8192
+
+After using move_pages() it looks like the result I expect.
+
+Kernel Version is: 3.16.4-1
+
+This was done for a 128 MiB array. Smaller arrays show even worse page
+placements.
+The bahavior is repeatable, so get exactly the same distribution each
+time I run the application.
+
+Is there any explanation for this bahavior?
