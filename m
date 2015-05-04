@@ -1,81 +1,90 @@
-From: David Rientjes <rientjes@google.com>
-Subject: Re: First-Touch policy on NUMA: some pages on the wrong node
-Date: Wed, 18 Mar 2015 15:43:15 -0700 (PDT)
-Message-ID: <alpine.DEB.2.10.1503181542050.29186@chino.kir.corp.google.com>
-References: <CAGz0_-3KwuT37UsYA0zAAX_J_AQpUguGDPcMaKuiV3X+rK9rOA@mail.gmail.com>
+From: "Rick \"Zero_Chaos\" Farina" <zerochaos@gentoo.org>
+Subject: [PATCH] fix numactl test
+Date: Sun, 03 May 2015 22:35:33 -0400
+Message-ID: <5546DAF5.1010805@gentoo.org>
 Mime-Version: 1.0
+Content-Type: multipart/signed; micalg=pgp-sha1;
+ protocol="application/pgp-signature";
+ boundary="Mb6Sw6glvwi4K7fvc8nadvCdg5wm8WfSw"
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=google.com; s=20120113;
-        h=date:from:to:cc:subject:in-reply-to:message-id:references
-         :user-agent:mime-version:content-type;
-        bh=NE0o95s27cZ5Ur4mK1rSNunOktI11nQNpOgPGmNlKfg=;
-        b=fp078/FGqVmX36uOSMsI3ywSV52YZao2QsyUCDDjwKLMaD2rOneGnDIRt5tzR54poh
-         pCxVxltuRDb6DIxAqu0XfuqizDSQFGKiUJatduWzdTrxj3btLnN1FbysqgNDkWouxRF1
-         jCZAmZuwD+jPRhVoSOCJ+eky4OmGdQIXFws1kSOreTeHNs7ignaxClSbi4DA1kh6tgIC
-         2vWeOrjvIodoyi3J+q8oEKR2mCWeHyKUWBs/QaWEsEGyN06Eq3y5pDHofDmpKRs47gn/
-         +Gf6ICFcpcWlaM6QSc36qj5PwGPK40ATcwbwOlUdCKuqq549SIzsq56AU0m2XHJ9NE2z
-         EXLQ==
-In-Reply-To: <CAGz0_-3KwuT37UsYA0zAAX_J_AQpUguGDPcMaKuiV3X+rK9rOA@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: TEXT/PLAIN; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: Andreas Hollmann <hollmann@in.tum.de>
-Cc: linux-numa <linux-numa@vger.kernel.org>
+To: linux-numa@vger.kernel.org
 
-On Wed, 18 Mar 2015, Andreas Hollmann wrote:
+This is an OpenPGP/MIME signed message (RFC 4880 and 3156)
+--Mb6Sw6glvwi4K7fvc8nadvCdg5wm8WfSw
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
 
-> Hi,
-> 
-> im looking into memory allocation and page placement on NUMA systems.
-> 
-> My oberservation is that not all pages touched by a thread running on a certain
-> node result in pages put on the node of the thread.
-> 
-> What I did
-> 
-> - allocating memory with posix_memalign() on page boundaries.
-> - pinning one thread per node (sched_setaffinity()) and initializing
-> the array using OpenMP
-> - checking the page placement using move_pages()
-> - move pages to the node I expect
-> - checking the page placement again
-> 
-> 
-> Here is the output:
-> 
-> Thread 3 initialzed 4194304 elements.
-> Thread 0 initialzed 4194304 elements.
-> Thread 1 initialzed 4194304 elements.
-> Thread 2 initialzed 4194304 elements.
-> 
-> Each thread had the same number of elements. So it's fine.
-> 
-> Node 0 Pages 7688
-> Node 1 Pages 8192
-> Node 2 Pages 8192
-> Node 3 Pages 8696
-> 
-> The pages however are not evenly distributed. The difference
-> is arround 13 % (max-min/min).
-> 
-> Node 0 Pages 8192
-> Node 1 Pages 8192
-> Node 2 Pages 8192
-> Node 3 Pages 8192
-> 
-> After using move_pages() it looks like the result I expect.
-> 
-> Kernel Version is: 3.16.4-1
-> 
-> This was done for a 128 MiB array. Smaller arrays show even worse page
-> placements.
-> The bahavior is repeatable, so get exactly the same distribution each
-> time I run the application.
-> 
-> Is there any explanation for this bahavior?
+I apologize if this is already handled, however, a quick google search
+didn't help me find any version control systems so I'm submitting here.
 
-Probably depends on the setting of /proc/sys/vm/zone_reclaim_mode, which 
-determines whether we try to reclaim locally vs. immediately allocating 
-remote memory when local memory is depleted.
+In Gentoo we got a bug, where numactl fails tests if it isn't already
+installed:
+
+https://bugs.gentoo.org/show_bug.cgi?id=3D502586
+
+=2E/bind_range: line 92: numactl: command not found
+=2E/bind_range: line 93: numactl: command not found
+
+The origin is fairly trivial, it appears that on the noted lines it's
+calling "numactl" instead of "../numactl" like it should.  Which means
+it will try to use an installed numactl (possibly older) and fail if it
+isn't installed at all.
+
+Here is the tested and trivial patch to fix this behavior, please accept =
+it.
+
+Signed-off-by: "Rick Farina <zerochaos@gentoo.org>"
+diff -Naur numactl-2.0.10-orig/test/bind_range
+numactl-2.0.10/test/bind_range
+--- numactl-2.0.10-orig/test/bind_range	2015-05-03 22:23:31.095600314 -04=
+00
++++ numactl-2.0.10/test/bind_range	2015-05-03 22:25:29.107592557 -0400
+@@ -93,8 +93,8 @@
+
+ HIGHESTCPU=3D$(grep 'processor' /proc/cpuinfo | tail -n1 | cut -f2 -d':'=
+)
+ HIGHESTCPU=3D$(echo $HIGHESTCPU | cut -f2 -d' ')
+-HIGHESTNODE=3D$(numactl -H | grep -e 'node [0-9]* cpus' | tail -n1 | cut=
+
+-f2 -d' ')
+-LOWESTNODE=3D$(numactl -H | grep -e 'node [0-9]* cpus' | head -n1 | cut
+-f2 -d' ')
++HIGHESTNODE=3D$(../numactl -H | grep -e 'node [0-9]* cpus' | tail -n1 |
+cut -f2 -d' ')
++LOWESTNODE=3D$(../numactl -H | grep -e 'node [0-9]* cpus' | head -n1 |
+cut -f2 -d' ')
+
+ get_mask
+
+
+
+Thanks,
+Zero
+
+
+--Mb6Sw6glvwi4K7fvc8nadvCdg5wm8WfSw
+Content-Type: application/pgp-signature; name="signature.asc"
+Content-Description: OpenPGP digital signature
+Content-Disposition: attachment; filename="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+Version: GnuPG v2
+
+iQIcBAEBAgAGBQJVRtr6AAoJEKXdFCfdEflKjMAP/RsQJrFoDoHvrZQopn91hMod
+JXMyx4hAt6gkkXaCFCPG4RQvodpoL7V8gWgT/70FbKwf5H8YAhk8hHS0Im1Z+ECs
+EhmsC5rRJbOHouaOKG28l+Rq+OZgAbiE6E3MdRTZ0P+8W4GU6LQXhqiQ/OwnUOQh
+P5YW3noqNC4htGeAHZA2tfygiOMnJSoltLm673xY04aX9RgR4n9xfA1iq2/1QXEQ
+Z18qB9CzNfHqJixde7ur/LHbRfJ4JAdq7sixKI4DgOfKtua8xbQeWHzL0Jb2FAaI
+BaQ7qY0B5OiOXoMWWX84WJtwTVucPbBHSPcg4g9m381BxxDEo+wY8qu/2G8hrO5p
+92G+OCjaSPT9dufMlL5LX5Rw8JY124qT+ESj26xlQ2sKSJpKe4A0JBvgqTOLFEOm
+5AkevT3p2r4yOg7xKbO3GLKxDEHpq3OaDZxtcFZI/DG6EJfKqSVQY6Mv6L2HuDBQ
+AA3LL8r8NQFlCK9wtJbzymhIkS/FFKVerjgpe5rXg2agKA+ugzDlhfgP8JXdMRak
+VKbK5c0zAC7OIS6K39gb18Fvg9jU1R+ekD6UmtnzmPFZrNRuRGHFS1oKrxrraV2c
+jehfYf8if2um26e1M6S0LwPKTIBAOPOYh5Jld3U/b4fA5hqURLGiAkj9GR5s5QUg
+JagOvw7CZepdl0CdifXS
+=IzzN
+-----END PGP SIGNATURE-----
+
+--Mb6Sw6glvwi4K7fvc8nadvCdg5wm8WfSw--
