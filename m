@@ -1,44 +1,98 @@
-From: Filipe Brandenburger <filbranden@google.com>
-Subject: Re: [PATCH] fix numactl test
-Date: Tue, 5 May 2015 08:55:44 -0700
-Message-ID: <CADU+-uB0T3L5qMbpBEVNWvL1OSXRCS079Bq19HHSscHeVBvX_g@mail.gmail.com>
-References: <5546DAF5.1010805@gentoo.org>
-	<CADU+-uB91L3UY_E4v1+zmJwK76mp0EEAuWbPdkFAvo8VGeYkCQ@mail.gmail.com>
-	<554847E7.7080300@gentoo.org>
-Mime-Version: 1.0
+From: Petr Holasek <pholasek@redhat.com>
+Subject: [PATCH] libnuma: disable caching of node cpusmasks
+Date: Fri, 12 Jun 2015 17:16:12 +0200
+Message-ID: <1434122172-26560-1-git-send-email-pholasek@redhat.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=google.com; s=20120113;
-        h=mime-version:in-reply-to:references:date:message-id:subject:from:to
-         :cc:content-type;
-        bh=/vCYOP1iTsuIIZ15nA49tdZb3x9wGUE756xooO46W6c=;
-        b=ia85DwbpgLjswQQf9ALOXlUxhN1eEGDVFMG+n+0SlR4YX5SuEAZeqUjM8U7aULLFbU
-         ZS38W0A5J6oP6wSwc8j+rcyI75yyoatWWNwWDlfotHmq81S7vrODOo+It6iCeAZDK7Oo
-         6IIF0w76wZUJA415k/ib81G+V2qdxmLI8i629AtLBe53zptR6BUjvvX+kFDBpgea4HBS
-         yKMSFIzPLz8BNhpejZ4NGFkXwzizb1Z82ldWBBiYdfiEeLFgw+RN1Qychn38xWKB1db8
-         IDDnTWR0o5dROzXqOSZ4YE4Iabc7Nx212ILAmfjq8sDrKwm+JOdAB3/rUljAdTCUBaKE
-         zTHQ==
-In-Reply-To: <554847E7.7080300@gentoo.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Rick Zero_Chaos Farina <zerochaos@gentoo.org>
-Cc: linux-numa@vger.kernel.org
+To: linux-numa@vger.kernel.org
+Cc: Filipe Brandenburger <filbranden@google.com>, Cliff Wickman <cpw@sgi.com>, Petr Holasek <pholasek@redhat.com>
 
-Hi Rick,
+Caching of node cpumasks confuses long-time running tasks like libvirtd.
+If there was an offlined/onlined cpu between two numa_node_to_cpus() calls,
+libnuma still returns the same cpumask as before.
 
-On Mon, May 4, 2015 at 9:32 PM, Rick "Zero_Chaos" Farina
-<zerochaos@gentoo.org> wrote:
-> 2.0.10 has a bug related to gentoo which I haven't figured out yet
-> (doesn't appear to be upstream related afaict so far so don't worry
-> about it)
+Signed-off-by: Petr Holasek <pholasek@redhat.com>
+---
+ libnuma.c | 36 ++----------------------------------
+ 1 file changed, 2 insertions(+), 34 deletions(-)
 
-Do you have a Gentoo bug tracking the issue?
-
-2.0.10 was the first version that switched the build to use autotools
-so the .ebuild probably needs to be updated to include a call to
-./configure in the build process...
-
-Cheers,
-Filipe
+diff --git a/libnuma.c b/libnuma.c
+index 3717d5b..7bd5f76 100644
+--- a/libnuma.c
++++ b/libnuma.c
+@@ -58,7 +58,6 @@ struct bitmask *numa_possible_cpus_ptr = NULL;
+ struct bitmask *numa_nodes_ptr = NULL;
+ static struct bitmask *numa_memnode_ptr = NULL;
+ static unsigned long *node_cpu_mask_v1[NUMA_NUM_NODES];
+-static struct bitmask **node_cpu_mask_v2;
+ 
+ WEAK void numa_error(char *where);
+ 
+@@ -1233,13 +1232,6 @@ numa_parse_bitmap_v2(char *line, struct bitmask *mask)
+ }
+ __asm__(".symver numa_parse_bitmap_v2,numa_parse_bitmap@@libnuma_1.2");
+ 
+-void
+-static init_node_cpu_mask_v2(void)
+-{
+-	int nnodes = numa_max_possible_node_v2_int() + 1;
+-	node_cpu_mask_v2 = calloc (nnodes, sizeof(struct bitmask *));
+-}
+-
+ /* This would be better with some locking, but I don't want to make libnuma
+    dependent on pthreads right now. The races are relatively harmless. */
+ int
+@@ -1329,25 +1321,12 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ 	size_t len = 0; 
+ 	struct bitmask *mask;
+ 
+-	if (!node_cpu_mask_v2)
+-		init_node_cpu_mask_v2();
+-
+ 	if (node > nnodes) {
+ 		errno = ERANGE;
+ 		return -1;
+ 	}
+ 	numa_bitmask_clearall(buffer);
+ 
+-	if (node_cpu_mask_v2[node]) {
+-		/* have already constructed a mask for this node */
+-		if (buffer->size < node_cpu_mask_v2[node]->size) {
+-			numa_error("map size mismatch; abort\n");
+-			return -1;
+-		}
+-		copy_bitmask_to_bitmask(node_cpu_mask_v2[node], buffer);
+-		return 0;
+-	}
+-
+ 	/* need a new mask for this node */
+ 	mask = numa_allocate_cpumask();
+ 
+@@ -1375,19 +1354,8 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ 	free(line);
+ 	copy_bitmask_to_bitmask(mask, buffer);
+ 
+-	/* slightly racy, see above */ 
+-	/* save the mask we created */
+-	if (node_cpu_mask_v2[node]) {
+-		/* how could this be? */
+-		if (mask != buffer)
+-			numa_bitmask_free(mask);
+-	} else {
+-		/* we don't want to cache faulty result */
+-		if (!err)
+-			node_cpu_mask_v2[node] = mask;
+-		else
+-			numa_bitmask_free(mask);
+-	}
++	numa_bitmask_free(mask);
++
+ 	return err; 
+ }
+ __asm__(".symver numa_node_to_cpus_v2,numa_node_to_cpus@@libnuma_1.2");
+-- 
+2.4.3
