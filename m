@@ -1,48 +1,41 @@
-From: Chris J Arges <chris.j.arges@canonical.com>
-Subject: [PATCH v2] openvswitch: allocate nr_node_ids flow_stats instead of num_possible_nodes
-Date: Tue, 21 Jul 2015 12:36:33 -0500
-Message-ID: <1437500193-10255-1-git-send-email-chris.j.arges@canonical.com>
+From: Pravin Shelar <pshelar-l0M0P4e3n4LQT0dZR+AlfA@public.gmane.org>
+Subject: Re: [PATCH v2] openvswitch: allocate nr_node_ids
+ flow_stats instead of num_possible_nodes
+Date: Tue, 21 Jul 2015 11:29:56 -0700
+Message-ID: <CALnjE+rBtWhiGdjEi4cANpuu54muv9DtO=q_37eZ70Ou2FuDFw@mail.gmail.com>
 References: <20150721162418.GM38815@linux.vnet.ibm.com>
-Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20150721162418.GM38815@linux.vnet.ibm.com>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
+ <1437500193-10255-1-git-send-email-chris.j.arges@canonical.com>
+Mime-Version: 1.0
+Content-Transfer-Encoding: base64
+Return-path: <dev-bounces-yBygre7rU0TnMu66kgdUjQ@public.gmane.org>
+In-Reply-To: <1437500193-10255-1-git-send-email-chris.j.arges-Z7WLFzj8eWMS+FvcfC7Uqw@public.gmane.org>
+List-Id: <linux-numa.vger.kernel.org>
+List-Unsubscribe: <http://openvswitch.org/mailman/options/dev>,
+ <mailto:dev-request-yBygre7rU0TnMu66kgdUjQ@public.gmane.org?subject=unsubscribe>
+List-Archive: <http://openvswitch.org/pipermail/dev>
+List-Post: <mailto:dev-yBygre7rU0TnMu66kgdUjQ@public.gmane.org>
+List-Help: <mailto:dev-request-yBygre7rU0TnMu66kgdUjQ@public.gmane.org?subject=help>
+List-Subscribe: <http://openvswitch.org/mailman/listinfo/dev>,
+ <mailto:dev-request-yBygre7rU0TnMu66kgdUjQ@public.gmane.org?subject=subscribe>
+Errors-To: dev-bounces-yBygre7rU0TnMu66kgdUjQ@public.gmane.org
+Sender: "dev" <dev-bounces-yBygre7rU0TnMu66kgdUjQ@public.gmane.org>
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: nacc@linux.vnet.ibm.com, pshelar@nicira.com
-Cc: linuxppc-dev@lists.ozlabs.org, benh@kernel.crashing.org, linux-numa@vger.kernel.org, davem@davemloft.net, netdev@vger.kernel.org, dev@openvswitch.org, linux-kernel@vger.kernel.org, Chris J Arges <chris.j.arges@canonical.com>
+To: Chris J Arges <chris.j.arges-Z7WLFzj8eWMS+FvcfC7Uqw@public.gmane.org>
+Cc: "dev-yBygre7rU0TnMu66kgdUjQ@public.gmane.org" <dev-yBygre7rU0TnMu66kgdUjQ@public.gmane.org>, benh-XVmvHMARGAS8U2dJNN8I7kB+6BGkLq7r@public.gmane.org, nacc-23VcF4HTsmIX0ybBhKVfKdBPR1lH4CV8@public.gmane.org, LKML <linux-kernel-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-numa-u79uwXL29TY76Z2rM5mHXA@public.gmane.org, netdev <netdev-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linuxppc-dev-uLR06cmDAlY/bJ5BZ2RsiQ@public.gmane.org, David Miller <davem-fT/PcQaiUtIeIZ0/mPfg9Q@public.gmane.org>
 
-Some architectures like POWER can have a NUMA node_possible_map that
-contains sparse entries. This causes memory corruption with openvswitch
-since it allocates flow_cache with a multiple of num_possible_nodes() and
-assumes the node variable returned by for_each_node will index into
-flow->stats[node].
-
-Use nr_node_ids to allocate a maximal sparse array instead of
-num_possible_nodes().
-
-The crash was noticed after 3af229f2 was applied as it changed the
-node_possible_map to match node_online_map on boot.
-Fixes: 3af229f2071f5b5cb31664be6109561fbe19c861
-
-Signed-off-by: Chris J Arges <chris.j.arges@canonical.com>
----
- net/openvswitch/flow_table.c | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-
-diff --git a/net/openvswitch/flow_table.c b/net/openvswitch/flow_table.c
-index 4613df8..6552394 100644
---- a/net/openvswitch/flow_table.c
-+++ b/net/openvswitch/flow_table.c
-@@ -752,7 +752,7 @@ int ovs_flow_init(void)
- 	BUILD_BUG_ON(sizeof(struct sw_flow_key) % sizeof(long));
- 
- 	flow_cache = kmem_cache_create("sw_flow", sizeof(struct sw_flow)
--				       + (num_possible_nodes()
-+				       + (nr_node_ids
- 					  * sizeof(struct flow_stats *)),
- 				       0, 0, NULL);
- 	if (flow_cache == NULL)
--- 
-1.9.1
+T24gVHVlLCBKdWwgMjEsIDIwMTUgYXQgMTA6MzYgQU0sIENocmlzIEogQXJnZXMKPGNocmlzLmou
+YXJnZXNAY2Fub25pY2FsLmNvbT4gd3JvdGU6Cj4gU29tZSBhcmNoaXRlY3R1cmVzIGxpa2UgUE9X
+RVIgY2FuIGhhdmUgYSBOVU1BIG5vZGVfcG9zc2libGVfbWFwIHRoYXQKPiBjb250YWlucyBzcGFy
+c2UgZW50cmllcy4gVGhpcyBjYXVzZXMgbWVtb3J5IGNvcnJ1cHRpb24gd2l0aCBvcGVudnN3aXRj
+aAo+IHNpbmNlIGl0IGFsbG9jYXRlcyBmbG93X2NhY2hlIHdpdGggYSBtdWx0aXBsZSBvZiBudW1f
+cG9zc2libGVfbm9kZXMoKSBhbmQKPiBhc3N1bWVzIHRoZSBub2RlIHZhcmlhYmxlIHJldHVybmVk
+IGJ5IGZvcl9lYWNoX25vZGUgd2lsbCBpbmRleCBpbnRvCj4gZmxvdy0+c3RhdHNbbm9kZV0uCj4K
+PiBVc2UgbnJfbm9kZV9pZHMgdG8gYWxsb2NhdGUgYSBtYXhpbWFsIHNwYXJzZSBhcnJheSBpbnN0
+ZWFkIG9mCj4gbnVtX3Bvc3NpYmxlX25vZGVzKCkuCj4KPiBUaGUgY3Jhc2ggd2FzIG5vdGljZWQg
+YWZ0ZXIgM2FmMjI5ZjIgd2FzIGFwcGxpZWQgYXMgaXQgY2hhbmdlZCB0aGUKPiBub2RlX3Bvc3Np
+YmxlX21hcCB0byBtYXRjaCBub2RlX29ubGluZV9tYXAgb24gYm9vdC4KPiBGaXhlczogM2FmMjI5
+ZjIwNzFmNWI1Y2IzMTY2NGJlNjEwOTU2MWZiZTE5Yzg2MQo+Cj4gU2lnbmVkLW9mZi1ieTogQ2hy
+aXMgSiBBcmdlcyA8Y2hyaXMuai5hcmdlc0BjYW5vbmljYWwuY29tPgoKQWNrZWQtYnk6IFByYXZp
+biBCIFNoZWxhciA8cHNoZWxhckBuaWNpcmEuY29tPgoKVGhhbmtzLgpfX19fX19fX19fX19fX19f
+X19fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwpkZXYgbWFpbGluZyBsaXN0CmRldkBvcGVu
+dnN3aXRjaC5vcmcKaHR0cDovL29wZW52c3dpdGNoLm9yZy9tYWlsbWFuL2xpc3RpbmZvL2Rldgo=
