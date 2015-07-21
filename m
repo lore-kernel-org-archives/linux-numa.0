@@ -1,77 +1,133 @@
-From: Petr Holasek <pholasek@redhat.com>
-Subject: [PATCH] libnuma: don't cache node cpumasks older than 1 second
-Date: Thu, 18 Jun 2015 15:48:41 +0200
-Message-ID: <1434635321-25209-1-git-send-email-pholasek@redhat.com>
-References: <20150616144805.GZ19417@two.firstfloor.org>
+From: Chris J Arges <chris.j.arges@canonical.com>
+Subject: [PATCH] openvswitch: make for_each_node loops work with sparse numa systems
+Date: Tue, 21 Jul 2015 10:32:34 -0500
+Message-ID: <1437492756-22777-1-git-send-email-chris.j.arges@canonical.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <20150616144805.GZ19417@two.firstfloor.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
 MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org, Andi Kleen <andi@firstfloor.org>
-Cc: Filipe Brandenburger <filbranden@google.com>, Cliff Wickman <cpw@sgi.com>, Petr Holasek <pholasek@redhat.com>
+To: pshelar@nicira.com
+Cc: linuxppc-dev@lists.ozlabs.org, nacc@linux.vnet.ibm.com, benh@kernel.crashing.org, linux-numa@vger.kernel.org, Chris J Arges <chris.j.arges@canonical.com>, "David S. Miller" <davem@davemloft.net>, netdev@vger.kernel.org, dev@openvswitch.org, linux-kernel@vger.kernel.org
 
-To preserve useful caching feature and minimize the risk of getting outdated
-node cpumask after cpu hotplugging, numactl refreshes cache for every call
-delayed more as one second from previous one. This is compromise between
-outdated static cache and node cpumask parsing during every call of
-numa_node_to_cpus which would be very inefficient.
+Some architectures like POWER can have a NUMA node_possible_map that
+contains sparse entries. This causes memory corruption with openvswitch
+since it allocates flow_cache with a multiple of num_possible_nodes() and
+assumes the node variable returned by for_each_node will index into
+flow->stats[node].
 
-Signed-off-by: Petr Holasek <pholasek@redhat.com>
+For example, if node_possible_map is 0x30003, this patch will map node to
+node_cnt as follows:
+    0,1,16,17 => 0,1,2,3
+
+The crash was noticed after 3af229f2 was applied as it changed the
+node_possible_map to match node_online_map on boot.
+Fixes: 3af229f2071f5b5cb31664be6109561fbe19c861
+
+Signed-off-by: Chris J Arges <chris.j.arges@canonical.com>
 ---
- libnuma.c | 10 +++++++++-
- 1 file changed, 9 insertions(+), 1 deletion(-)
+ net/openvswitch/flow.c       | 10 ++++++----
+ net/openvswitch/flow_table.c | 18 +++++++++++-------
+ 2 files changed, 17 insertions(+), 11 deletions(-)
 
-diff --git a/libnuma.c b/libnuma.c
-index 3717d5b..30d4ac8 100644
---- a/libnuma.c
-+++ b/libnuma.c
-@@ -30,6 +30,7 @@
+diff --git a/net/openvswitch/flow.c b/net/openvswitch/flow.c
+index bc7b0ab..425d45d 100644
+--- a/net/openvswitch/flow.c
++++ b/net/openvswitch/flow.c
+@@ -134,14 +134,14 @@ void ovs_flow_stats_get(const struct sw_flow *flow,
+ 			struct ovs_flow_stats *ovs_stats,
+ 			unsigned long *used, __be16 *tcp_flags)
+ {
+-	int node;
++	int node, node_cnt = 0;
  
- #include <sys/mman.h>
- #include <limits.h>
-+#include <time.h>
+ 	*used = 0;
+ 	*tcp_flags = 0;
+ 	memset(ovs_stats, 0, sizeof(*ovs_stats));
  
- #include "config.h"
- #include "numa.h"
-@@ -76,6 +77,7 @@ static int numprocnode = -1;
- static int numproccpu = -1;
- static int nodemask_sz = 0;
- static int cpumask_sz = 0;
-+static time_t last_tstamp = 0;
+ 	for_each_node(node) {
+-		struct flow_stats *stats = rcu_dereference_ovsl(flow->stats[node]);
++		struct flow_stats *stats = rcu_dereference_ovsl(flow->stats[node_cnt]);
  
- int numa_exit_on_error = 0;
- int numa_exit_on_warn = 0;
-@@ -1328,6 +1330,7 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
- 	FILE *f; 
- 	size_t len = 0; 
- 	struct bitmask *mask;
-+	time_t curr_tstamp;
- 
- 	if (!node_cpu_mask_v2)
- 		init_node_cpu_mask_v2();
-@@ -1338,7 +1341,9 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ 		if (stats) {
+ 			/* Local CPU may write on non-local stats, so we must
+@@ -155,16 +155,17 @@ void ovs_flow_stats_get(const struct sw_flow *flow,
+ 			ovs_stats->n_bytes += stats->byte_count;
+ 			spin_unlock_bh(&stats->lock);
+ 		}
++		node_cnt++;
  	}
- 	numa_bitmask_clearall(buffer);
- 
--	if (node_cpu_mask_v2[node]) {
-+	curr_tstamp = time(NULL);
-+
-+	if (node_cpu_mask_v2[node] && curr_tstamp == last_tstamp) {
- 		/* have already constructed a mask for this node */
- 		if (buffer->size < node_cpu_mask_v2[node]->size) {
- 			numa_error("map size mismatch; abort\n");
-@@ -1388,6 +1393,9 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
- 		else
- 			numa_bitmask_free(mask);
- 	}
-+
-+	last_tstamp = curr_tstamp;
-+
- 	return err; 
  }
- __asm__(".symver numa_node_to_cpus_v2,numa_node_to_cpus@@libnuma_1.2");
+ 
+ /* Called with ovs_mutex. */
+ void ovs_flow_stats_clear(struct sw_flow *flow)
+ {
+-	int node;
++	int node, node_cnt = 0;
+ 
+ 	for_each_node(node) {
+-		struct flow_stats *stats = ovsl_dereference(flow->stats[node]);
++		struct flow_stats *stats = ovsl_dereference(flow->stats[node_cnt]);
+ 
+ 		if (stats) {
+ 			spin_lock_bh(&stats->lock);
+@@ -174,6 +175,7 @@ void ovs_flow_stats_clear(struct sw_flow *flow)
+ 			stats->tcp_flags = 0;
+ 			spin_unlock_bh(&stats->lock);
+ 		}
++		node_cnt++;
+ 	}
+ }
+ 
+diff --git a/net/openvswitch/flow_table.c b/net/openvswitch/flow_table.c
+index 4613df8..5d10c54 100644
+--- a/net/openvswitch/flow_table.c
++++ b/net/openvswitch/flow_table.c
+@@ -77,7 +77,7 @@ struct sw_flow *ovs_flow_alloc(void)
+ {
+ 	struct sw_flow *flow;
+ 	struct flow_stats *stats;
+-	int node;
++	int node, node_cnt = 0;
+ 
+ 	flow = kmem_cache_alloc(flow_cache, GFP_KERNEL);
+ 	if (!flow)
+@@ -99,9 +99,11 @@ struct sw_flow *ovs_flow_alloc(void)
+ 
+ 	RCU_INIT_POINTER(flow->stats[0], stats);
+ 
+-	for_each_node(node)
++	for_each_node(node) {
+ 		if (node != 0)
+-			RCU_INIT_POINTER(flow->stats[node], NULL);
++			RCU_INIT_POINTER(flow->stats[node_cnt], NULL);
++		node_cnt++;
++	}
+ 
+ 	return flow;
+ err:
+@@ -139,15 +141,17 @@ static struct flex_array *alloc_buckets(unsigned int n_buckets)
+ 
+ static void flow_free(struct sw_flow *flow)
+ {
+-	int node;
++	int node, node_cnt = 0;
+ 
+ 	if (ovs_identifier_is_key(&flow->id))
+ 		kfree(flow->id.unmasked_key);
+ 	kfree((struct sw_flow_actions __force *)flow->sf_acts);
+-	for_each_node(node)
+-		if (flow->stats[node])
++	for_each_node(node) {
++		if (flow->stats[node_cnt])
+ 			kmem_cache_free(flow_stats_cache,
+-					(struct flow_stats __force *)flow->stats[node]);
++					(struct flow_stats __force *)flow->stats[node_cnt]);
++		node_cnt++;
++	}
+ 	kmem_cache_free(flow_cache, flow);
+ }
+ 
 -- 
-2.4.3
+1.9.1
