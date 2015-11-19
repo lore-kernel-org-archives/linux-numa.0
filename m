@@ -1,36 +1,68 @@
-From: David Miller <davem@davemloft.net>
-Subject: Re: [PATCH v2] openvswitch: allocate nr_node_ids flow_stats
- instead of num_possible_nodes
-Date: Tue, 21 Jul 2015 22:26:48 -0700 (PDT)
-Message-ID: <20150721.222648.171655319967229139.davem@davemloft.net>
-References: <20150721162418.GM38815@linux.vnet.ibm.com>
-	<1437500193-10255-1-git-send-email-chris.j.arges@canonical.com>
-Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
+From: Thierry Fauck <tfauck@free.fr>
+Subject: [PATCH] Subject: [PATCH] /sys not mounted on non sequential cpus list
+Date: Thu, 19 Nov 2015 12:41:16 +0100
+Message-ID: <1447933276-18804-1-git-send-email-tfauck@free.fr>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <1437500193-10255-1-git-send-email-chris.j.arges@canonical.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: Text/Plain; charset="us-ascii"
-To: chris.j.arges@canonical.com
-Cc: nacc@linux.vnet.ibm.com, pshelar@nicira.com, linuxppc-dev@lists.ozlabs.org, benh@kernel.crashing.org, linux-numa@vger.kernel.org, netdev@vger.kernel.org, dev@openvswitch.org, linux-kernel@vger.kernel.org
+MIME-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
+Cc: ianw@debian.org, hannsj_uhl@de.ibm.com, tfauck@free.fr
 
-From: Chris J Arges <chris.j.arges@canonical.com>
-Date: Tue, 21 Jul 2015 12:36:33 -0500
+	On multiple node systems like ppc64, node numbers are not sequentials
+	and an error message libnuma: Warning: /sys not mounted or invalid
+	appears when looking for secondary nodes.
+	and cpu numbers are n necessarily sequential, or node numbers
+.
+---
+ libnuma.c | 24 ++++++++++++++----------
+ 1 file changed, 14 insertions(+), 10 deletions(-)
 
-> Some architectures like POWER can have a NUMA node_possible_map that
-> contains sparse entries. This causes memory corruption with openvswitch
-> since it allocates flow_cache with a multiple of num_possible_nodes() and
-> assumes the node variable returned by for_each_node will index into
-> flow->stats[node].
-> 
-> Use nr_node_ids to allocate a maximal sparse array instead of
-> num_possible_nodes().
-> 
-> The crash was noticed after 3af229f2 was applied as it changed the
-> node_possible_map to match node_online_map on boot.
-> Fixes: 3af229f2071f5b5cb31664be6109561fbe19c861
-> 
-> Signed-off-by: Chris J Arges <chris.j.arges@canonical.com>
+Signed-off-by: Thierry Fauck <tfauck@free.fr>
 
-Applied, thanks.
+diff --git a/libnuma.c b/libnuma.c
+index 091261c..d8f771a 100644
+--- a/libnuma.c
++++ b/libnuma.c
+@@ -1274,11 +1274,13 @@ numa_node_to_cpus_v1(int node, unsigned long *buffer, int bufferlen)
+ 	sprintf(fn, "/sys/devices/system/node/node%d/cpumap", node);
+ 	f = fopen(fn, "r");
+ 	if (!f || getdelim(&line, &len, '\n', f) < 1) {
+-		numa_warn(W_nosysfs2,
+-		   "/sys not mounted or invalid. Assuming one node: %s",
+-			  strerror(errno));
+-		numa_warn(W_nosysfs2,
+-		   "(cannot open or correctly parse %s)", fn);
++		if (f) {
++		   numa_warn(W_nosysfs2,
++		      "/sys not mounted or invalid. Assuming one node: %s",
++			     strerror(errno));
++		   numa_warn(W_nosysfs2,
++		      "(cannot open or correctly parse %s)", fn);
++		}
+ 		bitmask.maskp = (unsigned long *)mask;
+ 		bitmask.size  = buflen_needed * 8;
+ 		numa_bitmask_setall(&bitmask);
+@@ -1353,11 +1355,13 @@ numa_node_to_cpus_v2(int node, struct bitmask *buffer)
+ 	sprintf(fn, "/sys/devices/system/node/node%d/cpumap", node); 
+ 	f = fopen(fn, "r"); 
+ 	if (!f || getdelim(&line, &len, '\n', f) < 1) { 
+-		numa_warn(W_nosysfs2,
+-		   "/sys not mounted or invalid. Assuming one node: %s",
+-			  strerror(errno)); 
+-		numa_warn(W_nosysfs2,
+-		   "(cannot open or correctly parse %s)", fn);
++		if (f) {
++		   numa_warn(W_nosysfs2,
++		      "/sys not mounted or invalid. Assuming one node: %s",
++			     strerror(errno)); 
++		   numa_warn(W_nosysfs2,
++		      "(cannot open or correctly parse %s)", fn);
++		}
+ 		numa_bitmask_setall(mask);
+ 		err = -1;
+ 	} 
+-- 
+1.8.3.1
