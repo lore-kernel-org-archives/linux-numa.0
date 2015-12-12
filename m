@@ -1,30 +1,36 @@
 From: Andreas Enge <andreas@enge.fr>
-Subject: Re: Missing configure
-Date: Sat, 12 Dec 2015 10:31:21 +0100
-Message-ID: <20151212093121.GA1687@debian>
-References: <20151208220456.GA8049@debian>
- <CADU+-uCbkQnHS9TrL3hAmAAdkXGaBRAvebXK1K9-z2+LpeZLCQ@mail.gmail.com>
+Subject: Build failure on armhf
+Date: Sat, 12 Dec 2015 14:57:21 +0100
+Message-ID: <20151212135721.GA18797@debian>
 Mime-Version: 1.0
-Return-path: <linux-numa-owner@vger.kernel.org>
+Return-path: <guix-devel-bounces+gcggd-guix-devel=m.gmane.org@gnu.org>
 Content-Disposition: inline
-In-Reply-To: <CADU+-uCbkQnHS9TrL3hAmAAdkXGaBRAvebXK1K9-z2+LpeZLCQ@mail.gmail.com>
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
+List-Id: <linux-numa.vger.kernel.org>
+List-Unsubscribe: <https://lists.gnu.org/mailman/options/guix-devel>,
+	<mailto:guix-devel-request@gnu.org?subject=unsubscribe>
+List-Archive: <http://lists.gnu.org/archive/html/guix-devel>
+List-Post: <mailto:guix-devel@gnu.org>
+List-Help: <mailto:guix-devel-request@gnu.org?subject=help>
+List-Subscribe: <https://lists.gnu.org/mailman/listinfo/guix-devel>,
+	<mailto:guix-devel-request@gnu.org?subject=subscribe>
+Errors-To: guix-devel-bounces+gcggd-guix-devel=m.gmane.org@gnu.org
+Sender: guix-devel-bounces+gcggd-guix-devel=m.gmane.org@gnu.org
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: Filipe Brandenburger <filbranden@google.com>
-Cc: linux-numa@vger.kernel.org, guix-devel@gnu.org
+To: linux-numa@vger.kernel.org
+Cc: guix-devel@gnu.org
 
-Hello Filipe!
+Hello,
 
-On Fri, Dec 11, 2015 at 07:50:07AM -0800, Filipe Brandenburger wrote:
-> This has been fixed on 2.0.11.
-> At this time, we don't really have plans to fix the 2.0.10 tarball
-> retroactively... The 2.0.11 release only includes two small commits on
-> top of 2.0.10, so I'd recommend going with it directly.
+numactl fails to build on armhf:
+   http://hydra.gnu.org/build/866208/log/raw
+with the following error message:
+syscall.c:113:2: error: #error "Add syscalls for your architecture or update kernel headers"
+ #error "Add syscalls for your architecture or update kernel headers"
 
-If there is a new release, indeed there is no need to repackage the previous
-one. I just updated our numactl package in GNU Guix, and it builds well.
-Thanks for your fast reaction!
+Is this a known limitation? If yes, could it maybe be detected during the
+call to "configure"?
 
 Andreas
+
+
