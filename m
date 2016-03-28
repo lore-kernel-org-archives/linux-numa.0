@@ -1,39 +1,47 @@
-From: Kevin Wilson <wkevils@gmail.com>
-Subject: Why I don't see Node 0 when running numstat on one specific F23 server
-Date: Sun, 27 Mar 2016 17:30:48 +0300
-Message-ID: <CAGXs5wV2VkqAondT=NMt=NTXzXFr4pbP+zr24EG9vQTnNWP10w@mail.gmail.com>
+From: David Rientjes <rientjes@google.com>
+Subject: Re: Why I don't see Node 0 when running numstat on one specific F23
+ server
+Date: Mon, 28 Mar 2016 13:42:09 -0700 (PDT)
+Message-ID: <alpine.DEB.2.10.1603281341270.8771@chino.kir.corp.google.com>
+References: <CAGXs5wV2VkqAondT=NMt=NTXzXFr4pbP+zr24EG9vQTnNWP10w@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=20120113;
-        h=mime-version:date:message-id:subject:from:to;
-        bh=guDIBTB3A4R7thDWu53m3xB98OrGVLTkkllJmvxwCjw=;
-        b=CKjQPk3wFRCU2sRj739hwt+Y0PzFIBw2TGlRPIajoxQem2eKXypf7rtq1K5+mzKeEL
-         pUhOTlXLwIK1p/vkcAED5LSnyURmBj+hEdo5ZmDDzSyDRtfbg51p38k/RzYXat3V8x3B
-         UwApxe1hXe2ybuekB1UQr+vJgPQbZcA0EvT6HpstIuACQy8pdyacRoVPf41Qx/TnWzil
-         z6SFmtM+Zt1EPNFKCMaXrPXsjDHWnFzLMySY//9pnWVVPgYIJUrFaP7tdCGyLGZch/F/
-         BgfQVus14NOppcHe8YykmBjfuSmo0A0mrYRTqINF0h94+wNiHBJjkyhbwUlRzE5mxzkN
-         Jf0g==
+        d=google.com; s=20120113;
+        h=date:from:to:cc:subject:in-reply-to:message-id:references
+         :user-agent:mime-version;
+        bh=gNNR3LuZ4eg4ZyuX0kUsSXWy7t9O4oV+WzEPA8n6J1U=;
+        b=TzfovOprmKZlhxmbf7e7JJu+NpAQfXSh3uoKciw6gd5jkFNvAbfU0Ri0ZU4YAHzWvj
+         esLiylJIqKoNVFdAJ2fBQDz6EDq3CQWB5Td3/AqY4AlvfIDUZe1wA4dCskvfiF6+sSXg
+         Tv62PDMSNFSz9GNjZyrr970v6dBY/54hMdTkSOelYCmfx7nCBBk6kdRKZWyfJCWZfyGZ
+         SdSHv+JfDMqdQto4x5fdl35A4oJy4eIqtElritfSFYWmr87VDFDvY3gJ/+YPj7wpkJU4
+         VnEvOqDs1YkTM48UpC26OJ4w1zrGgRvu5P3FRQpV5H90IdTc55WkpeDRw5mJLv90j2Wp
+         4uCQ==
+In-Reply-To: <CAGXs5wV2VkqAondT=NMt=NTXzXFr4pbP+zr24EG9vQTnNWP10w@mail.gmail.com>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
+Content-Type: TEXT/PLAIN; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+To: Kevin Wilson <wkevils@gmail.com>
+Cc: linux-numa@vger.kernel.org
 
-Hello, Linux numa experts,
+On Sun, 27 Mar 2016, Kevin Wilson wrote:
 
-I have a server running F23 64 bit.
-When I run
-numastat
-I see only node 1.
+> Hello, Linux numa experts,
+> 
+> I have a server running F23 64 bit.
+> When I run
+> numastat
+> I see only node 1.
+> 
+> On two other machines, I do see node 0 and not 1 (and in fact I think
+> that this is the same for all the machines on which I have access in
+> the past, which is quite a large number).
+> 
+> What is the reason for this ? is it configurable somehow (BIOS, kernel
+> command line, etc)? could it bee
+> a problem with RAM/HW on that specific machine?
+> 
 
-On two other machines, I do see node 0 and not 1 (and in fact I think
-that this is the same for all the machines on which I have access in
-the past, which is quite a large number).
-
-What is the reason for this ? is it configurable somehow (BIOS, kernel
-command line, etc)? could it bee
-a problem with RAM/HW on that specific machine?
-
-Regards,
-Kevin
+It's possible and allowed to only have node 1 (node 0 is hotpluggable on 
+some configs), please send your dmesg if you'd like us to have a look.
