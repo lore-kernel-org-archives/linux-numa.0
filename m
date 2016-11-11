@@ -1,79 +1,46 @@
-From: Sam Bobroff <sam.bobroff@au1.ibm.com>
-Subject: [PATCH 1/1] numastat: fix memory overwrite with -p <pid>
-Date: Tue,  2 Aug 2016 13:19:06 +1000
-Message-ID: <a4bec8779de359d012b052a482c3edfa00fdde11.1470107943.git.sam.bobroff@au1.ibm.com>
+From: Dashi DS1 Cao <caods1@lenovo.com>
+Subject: Protection Fault in __migration_entry_wait
+Date: Fri, 11 Nov 2016 03:10:42 +0000
+Message-ID: <23B7B563BA4E9446B962B142C86EF24A3DCE56@CNMAILEX03.lenovo.com>
+Mime-Version: 1.0
+Content-Transfer-Encoding: base64
 Return-path: <linux-numa-owner@vger.kernel.org>
+Content-Language: zh-CN
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+Content-Type: text/plain; charset="johab"
+To: "'linux-x86_64@vger.kernel.org'" <linux-x86_64@vger.kernel.org>, "'linux-numa@vger.kernel.org'" <linux-numa@vger.kernel.org>
 
-Fix a memory overrun when using -p with a single pid on a machine
-with non-consecutive NUMA nodes, due to the node number being used
-instead of the node index.
-
-Correct this by adding a function to find the index of a node number
-by searching through the node indices list.
-
-Signed-off-by: Sam Bobroff <sam.bobroff@au1.ibm.com>
----
-Hi,
-
-I've found that "numastat -p <pid>" segfaults on machines that have
-non-consecutive NUMA nodes. The machine I discovered it on had two
-nodes, 0 and 8.
-
-Here's a patch that fixes the problem for me. I'm not sure if this is
-the best fix, particularly the linear search over nodes, but maybe
-it's OK. It does at least explain what I think is happening.
-
-Cheers,
-Sam.
-
- numastat.c | 15 +++++++++++++--
- 1 file changed, 13 insertions(+), 2 deletions(-)
-
-diff --git a/numastat.c b/numastat.c
-index 1924dba..e5eebd7 100644
---- a/numastat.c
-+++ b/numastat.c
-@@ -933,6 +933,17 @@ void show_system_info() {
- }
- 
- 
-+int node_num_to_ix(int node_num) {
-+	for (int node_ix = 0; (node_ix < num_nodes); node_ix++) {
-+		if (node_ix_map[node_ix] == node_num) {
-+			return node_ix;
-+		}
-+	}
-+	perror("unknown node in numa map");
-+	exit(EXIT_FAILURE);
-+}
-+
-+
- void show_process_info() {
- 	vtab_t table;
- 	int header_rows = 2;
-@@ -1035,7 +1046,7 @@ void show_process_info() {
- 				// node number and accumulate the number of pages in the specific
- 				// category (and also add to the total).
- 				if (p[0] == 'N') {
--					int node_num = (int)strtol(&p[1], &p, 10);
-+					int node_ix = node_num_to_ix((int)strtol(&p[1], &p, 10));
- 					if (p[0] != '=') {
- 						perror("node value parse error");
- 						exit(EXIT_FAILURE);
-@@ -1054,7 +1065,7 @@ void show_process_info() {
- 					} else {
- 						tmp_row = header_rows + pid_ix;
- 					}
--					int tmp_col = header_cols + node_num;
-+					int tmp_col = header_cols + node_ix;
- 					double_addto(&table, tmp_row, tmp_col, value);
- 					double_addto(&table, tmp_row, total_col_ix, value);
- 					double_addto(&table, total_row_ix, tmp_col, value);
--- 
-2.1.0
+SGVsbG8gZXZlcnlib2R5LA0KQSBYODZfNjQgc2VydmVyIHJlcGVhdGVkbHkgZHVtcHMgb25jZSBh
+IHdoaWxlIHdpdGggdGhlIHNpZ25hdHVyZToNCg0KIzQgW2ZmZmY4ODAwM2VhZjNkMzBdIGRvX2dl
+bmVyYWxfcHJvdGVjdGlvbiBhdCBmZmZmZmZmZjgxNjNkYTllDQojNSBbZmZmZjg4MDAzZWFmM2Q2
+MF0gZ2VuZXJhbF9wcm90ZWN0aW9uIGF0IGZmZmZmZmZmODE2M2QzYTgNCiAgICBbZXhjZXB0aW9u
+IFJJUDogX19taWdyYXRpb25fZW50cnlfd2FpdCsxNDhdDQogICAgUklQOiBmZmZmZmZmZjgxMWM1
+ZjY0ICBSU1A6IGZmZmY4ODAwM2VhZjNlMTggIFJGTEFHUzogMDAwMTAyMDMNCiAgICBSQVg6IDAx
+ZmZmZmZmZmZmZmZmZmYgIFJCWDogZmZmZmVhMDAwMDAwMDAzMCAgUkNYOiAwMDAwMDAwMDAwMDAw
+MDAwDQogICAgUkRYOiAxZTAwMTg5N2ZlMDAxODgwICBSU0k6IGZmZmZlYTAwMDAwMDAwMzAgIFJE
+STogZjAwMGM0YmZmMDAwYzRiZQ0KICAgIFJCUDogZmZmZjg4MDAzZWFmM2UyOCAgIFI4OiAwMDAw
+M2ZmZmZmZmZmMDAwICAgUjk6IDAwMDAwMDAwMDAwMDAwYTkNCiAgICBSMTA6IDAwMDAwMDAwMDAw
+MDAwMDAgIFIxMTogZjAwMGM0YmZmMDAwYzRiZSAgUjEyOiAxZTAwMDI5N2ZlMDAxODgwDQogICAg
+UjEzOiBmZmZmODgyMGFhNGFjODcwICBSMTQ6IGZmZmY4ODNiZTJiMDY0MDAgIFIxNTogMDAwMDAw
+MDAwMDAwMDA4MA0KICAgIE9SSUdfUkFYOiBmZmZmZmZmZmZmZmZmZmZmICBDUzogMDAxMCAgU1M6
+IDAwMDANCiAjNiBbZmZmZjg4MDAzZWFmM2UxMF0gX19taWdyYXRpb25fZW50cnlfd2FpdCBhdCBm
+ZmZmZmZmZjgxMWM1ZWVhDQogIzcgW2ZmZmY4ODAwM2VhZjNlMzBdIG1pZ3JhdGlvbl9lbnRyeV93
+YWl0IGF0IGZmZmZmZmZmODExYzYyYjMNCiAjOCBbZmZmZjg4MDAzZWFmM2U0MF0gaGFuZGxlX21t
+X2ZhdWx0IGF0IGZmZmZmZmZmODExOTdhMTINCiAjOSBbZmZmZjg4MDAzZWFmM2VkMF0gX19kb19w
+YWdlX2ZhdWx0IGF0IGZmZmZmZmZmODE2NDBlMjINCiMxMCBbZmZmZjg4MDAzZWFmM2YyOF0gZG9f
+cGFnZV9mYXVsdCBhdCBmZmZmZmZmZjgxNjQxMTEzDQojMTEgW2ZmZmY4ODAwM2VhZjNmNTBdIHBh
+Z2VfZmF1bHQgYXQgZmZmZmZmZmY4MTYzZDQwOA0KICAgIFJJUDogMDAwMDAwMDAwMjJkODBiYSAg
+UlNQOiAwMDAwN2ZiZWQxNWI5OTkwICBSRkxBR1M6IDAwMDEwMjAyDQogICAgUkFYOiAwMDAwMDAw
+MDAwMDAyMDAwICBSQlg6IDAwMDA3ZmJhZWFhMDBlNzAgIFJDWDogMDAwMDdmYmFlYWEwMGU3MA0K
+ICAgIFJEWDogMDAwMDAwMDAwMDAwMDAwMCAgUlNJOiAwMDAwMDAwMGI5NGJjZTEyICBSREk6IDAw
+MDAwMDAwMDAwMDNiODINCiAgICBSQlA6IDAwMDA3ZmJlZDE1Yjk5YTAgICBSODogMDAwMDAwMDAw
+MDAwMDAwMCAgIFI5OiAwMDAwMDAwMDBlOGEzZTdlDQogICAgUjEwOiAwMDAwMDAwMDAwMDAwMDAw
+ICBSMTE6IDAwMDA3ZmJhZWFhMDBlNzAgIFIxMjogMDAwMDdmYmVkNDE5ZDQ3MA0KICAgIFIxMzog
+MDAwMDdmYjY3ODE3MjI3MCAgUjE0OiAwMDAwN2ZiZDBkYjk4NjIwICBSMTU6IDAwMDA3ZmI2Nzg1
+MDVkYTgNCqGhoaFPUklHX1JBWDogZmZmZmZmZmZmZmZmZmZmZiAgQ1M6IDAwMzMgIFNTOiAwMDJi
+DQqhoaGhDQpJdCBzZWVtcyB0aGF0IHRoaXMgaXMgYSBidWcuIEmhr20gbm90IHN1cmUgaWYgaXQg
+aGFzIGJlZW4gaWRlbnRpZmllZCBhbmQgcmVtb3ZlZC4gVGhlIGN1c3RvbWVyIGlzIGFkdmljZWQg
+dG8gZGlzYWJsZSBudW1hIGJhbGFuY2luZyB0byB3b3JrIGFyb3VuZC4gSaGvbSB3YWl0aW5nIGZv
+ciB0aGUgcmVzdWx0cyBmcm9tIHRoZW0uDQoNCkRhc2hpIENhbw0Ksty078q/DQoxODEgMDEwMiAx
+NzQxDQoNCg==
