@@ -1,57 +1,135 @@
-From: Dashi DS1 Cao <caods1@lenovo.com>
-Subject: RE: Kernel crashes in __migration_entry_wait
-Date: Mon, 28 Nov 2016 12:46:52 +0000
-Message-ID: <23B7B563BA4E9446B962B142C86EF24ADB3025@CNMAILEX03.lenovo.com>
-References: <23B7B563BA4E9446B962B142C86EF24A3DCF87@CNMAILEX03.lenovo.com>
- <D6EDEBF1F91015459DB866AC4EE162CC024B80D7@IRSMSX103.ger.corp.intel.com>
-Mime-Version: 1.0
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 8BIT
+From: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>
+Subject: [PATCH] Segment fault when numa nodes not sequential or contiguous
+Date: Wed, 21 Dec 2016 12:48:11 +0530
+Message-ID: <1482304691-23449-1-git-send-email-s1seetee@linux.vnet.ibm.com>
 Return-path: <linux-numa-owner@vger.kernel.org>
-In-Reply-To: <D6EDEBF1F91015459DB866AC4EE162CC024B80D7@IRSMSX103.ger.corp.intel.com>
-Content-Language: zh-CN
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-To: "Odzioba, Lukasz" <lukasz.odzioba@intel.com>
-Cc: "'linux-x86_64@vger.kernel.org'" <linux-x86_64@vger.kernel.org>, "'linux-numa@vger.kernel.org'" <linux-numa@vger.kernel.org>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
+Cc: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>
 
-Hi Lukas,
-Thank you for your reply.
-This frequent crash is due to a PTE with a value of 0xF000 CXXX XXXX C4BE. Total eight dumps were examined and all of them show the same format of PTE. I think the latest kernel may well still has this bug in it. But I have no idea how this entry come to exist.
-Either the 0xF in the most significant nibble of a PTE is a bad one, or the "#define __swp_offset(x)  ((x).val >> SWP_OFFSET_SHIFT)" should mask off the most significant bits from M to 63, where M is the maximum number of physical address lines.
-0xF in the most significant nibble of a PTE is probably valid, because of the NX bit and the Protection Key features of Intel paging entries.
+While trying to get stat of the guest process (configured with hugepages), numastat fails
 
-Thanks.
-Dashi Cao
+====================
+Environment details
+====================
+Linux lep8b 4.8.0-30-generic #32-Ubuntu SMP Fri Dec 2 03:43:46 UTC 2016 ppc64le ppc64le ppc64le GNU/Linu
 
------Original Message-----
-From: linux-x86_64-owner@vger.kernel.org [mailto:linux-x86_64-owner@vger.kernel.org] On Behalf Of Odzioba, Lukasz
-Sent: Monday, November 14, 2016 7:20 PM
-To: Dashi DS1 Cao <caods1@lenovo.com>
-Cc: 'linux-x86_64@vger.kernel.org' <linux-x86_64@vger.kernel.org>; 'linux-numa@vger.kernel.org' <linux-numa@vger.kernel.org>
-Subject: RE: Kernel crashes in __migration_entry_wait
+=====
+Issue
+=====
+2016-12-14 07:02:56,396 process          L0368 INFO | Running 'numastat 61257'
+2016-12-14 07:02:56,402 process          L0462 DEBUG| [stderr] *** Error in `numastat': double free or corruption (out): 0x00000100265005a0 ***
+2016-12-14 07:02:56,403 process          L0462 DEBUG| [stdout]
+2016-12-14 07:02:56,403 process          L0482 INFO | Command 'numastat 61257' finished with -6 after 0.00309896469116s
+2016-12-14 07:02:56,403 process          L0462 DEBUG| [stdout] Per-node process memory usage (in MBs) for PID 61257 (qemu-system-ppc)
+2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] ======= Backtrace: =========
+2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x86d54)[0x3fff9a736d54]
+2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x93c30)[0x3fff9a743c30]
+2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(cfree+0x68)[0x3fff9a748218]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(fclose+0x1c8)[0x3fff9a727d68]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] numastat(+0x7aa4)[0x401d7aa4]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] numastat(+0x2388)[0x401d2388]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x2291c)[0x3fff9a6d291c]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(__libc_start_main+0xb8)[0x3fff9a6d2b18]
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] ======= Memory map: ========
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] 401d0000-401e0000 r-xp 00000000 08:92 40325510                           /usr/bin/numastat
+2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] 401e0000-401f0000 r--p 00000000 08:92 40325510                           /usr/bin/numastat
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 401f0000-40200000 rw-p 00010000 08:92 40325510                           /usr/bin/numastat
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 10026500000-10026530000 rw-p 00000000 00:00 0                            [heap]
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a6b0000-3fff9a860000 r-xp 00000000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a860000-3fff9a870000 ---p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a870000-3fff9a880000 r--p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a880000-3fff9a890000 rw-p 001c0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a8b0000-3fff9a8c0000 rw-p 00000000 00:00 0
+2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a8c0000-3fff9a8e0000 r-xp 00000000 00:00 0                          [vdso]
+2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a8e0000-3fff9a920000 r-xp 00000000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a920000-3fff9a930000 r--p 00030000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a930000-3fff9a940000 rw-p 00040000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fffdd320000-3fffdd350000 rw-p 00000000 00:00 0                          [stack]
 
-On Sunday, November 13, 2016 1:40 PM Dashi Cao wrote:
-> A X86_64 server repeatedly dumps once a while with the following signature:
-> (snip)
->
->      KERNEL: vmlinux
->    DUMPFILE: 127.0.0.1-2016-10-03-09:59:36/vmcore  [PARTIAL DUMP]
->        CPUS: 32
->        DATE: Mon Oct  3 10:13:22 2016
->     UPTIME: 4 days, 17:04:52
-> LOAD AVERAGE: 0.49, 0.26, 0.24
->       TASKS: 657
->    NODENAME: node04-priv
->     RELEASE: 3.10.0-327.el7.x86_64
-> (snip)
->
-> It seems that this is a bug. I'm not sure if it has been identified and removed, but it cannot be found on the web. The customer was adviced to disable numa balancing to work around and I'm waiting for the latest results from them.
+=============
+Recreation Steps
+=============
+1. Configure host with hugepages
+2. Start a guest and attach following memory device xml,
+<?xml version='1.0' encoding='UTF-8'?>
+<memory model="dimm"><target><size unit="KiB">8388608</size><node>0</node></target><source><pagesize unit="KiB">16384</pagesize><nodemask>0</nodemask></source></memory>
+3. Set the rules in guest
+4. execute numastat of guest pid
 
-Hi Dashi,
-Thank you for your report ,but this seems to be kernel from RedHat 7.2 not our latest one nor stable, so I am not sure how many people here may be interested in your issue. If you don't get answer you can talk to RH support. Also this kernel is not the latest  available for 7.2 so you may just try to update it.
+Expected Result :
+Provide PID numastat
 
-Thanks,
-Lukas
---
-To unsubscribe from this list: send the line "unsubscribe linux-x86_64" in the body of a message to majordomo@vger.kernel.org More majordomo info at  http://vger.kernel.org/majordomo-info.html
+Per-node process memory usage (in MBs) for PID 55119 (qemu-system-ppc)
+Node 0          Node 1         Node 16
+--------------- --------------- ---------------
+Huge                         0.00            0.00            0.00
+Heap                         2.00            0.38            0.00
+Stack                        0.00            0.00            0.00
+Private                  31800.12          183.06            0.00
+----------------  --------------- --------------- ---------------
+Total                    31802.12          183.44            0.00
+
+Node 17           Total
+--------------- ---------------
+Huge                         0.00            0.00
+Heap                         0.00           15.25
+Stack                        0.00            0.06
+Private                      0.00        33169.31
+----------------  --------------- ---------------
+Total                        0.00        34345.00
+*** Error in `numastat': free(): invalid next size (fast): 0x000001003f2c0580 ***
+======= Backtrace: =========
+/lib/powerpc64le-linux-gnu/libc.so.6(+0x86d54)[0x3fff82866d54]
+/lib/powerpc64le-linux-gnu/libc.so.6(+0x93c30)[0x3fff82873c30]
+/lib/powerpc64le-linux-gnu/libc.so.6(cfree+0x68)[0x3fff82878218]
+numastat(+0x4244)[0x5adc4244]
+numastat(+0x7d24)[0x5adc7d24]
+numastat(+0x2388)[0x5adc2388]
+/lib/powerpc64le-linux-gnu/libc.so.6(+0x2291c)[0x3fff8280291c]
+/lib/powerpc64le-linux-gnu/libc.so.6(__libc_start_main+0xb8)[0x3fff82802b18]
+======= Memory map: ========
+5adc0000-5add0000 r-xp 00000000 08:92 40325510                           /usr/bin/numastat
+5add0000-5ade0000 r--p 00000000 08:92 40325510                           /usr/bin/numastat
+5ade0000-5adf0000 rw-p 00010000 08:92 40325510                           /usr/bin/numastat
+1003f2c0000-1003f2f0000 rw-p 00000000 00:00 0                            [heap]
+3fff827e0000-3fff82990000 r-xp 00000000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+3fff82990000-3fff829a0000 ---p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+3fff829a0000-3fff829b0000 r--p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+3fff829b0000-3fff829c0000 rw-p 001c0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
+3fff829e0000-3fff829f0000 rw-p 00000000 00:00 0
+3fff829f0000-3fff82a10000 r-xp 00000000 00:00 0                          [vdso]
+3fff82a10000-3fff82a50000 r-xp 00000000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+3fff82a50000-3fff82a60000 r--p 00030000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+3fff82a60000-3fff82a70000 rw-p 00040000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
+3fffc3b90000-3fffc3bc0000 rw-p 00000000 00:00 0                          [stack]
+Aborted
+
+Signed-off-by: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>
+---
+ numastat.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/numastat.c b/numastat.c
+index 1924dba..67902d0 100644
+--- a/numastat.c
++++ b/numastat.c
+@@ -1054,7 +1054,11 @@ void show_process_info() {
+ 					} else {
+ 						tmp_row = header_rows + pid_ix;
+ 					}
+-					int tmp_col = header_cols + node_num;
++					// Don't assume nodes are sequential or contiguous.
++					// Need to find correct tmp_col from node_ix_map
++					int i = 0;
++					while(node_ix_map[i++] != node_num);
++					int tmp_col = header_cols + i - 1;
+ 					double_addto(&table, tmp_row, tmp_col, value);
+ 					double_addto(&table, tmp_row, total_col_ix, value);
+ 					double_addto(&table, total_row_ix, tmp_col, value);
+-- 
+1.8.3.1
