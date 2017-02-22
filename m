@@ -1,138 +1,65 @@
-From: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>
-Subject: [PATCH] Segment fault when numa nodes not sequential or contiguous
-Date: Tue, 14 Feb 2017 13:43:08 +0530
-Message-ID: <1487059988-24277-1-git-send-email-s1seetee@linux.vnet.ibm.com>
+From: Gustavo Romero <gromero@linux.vnet.ibm.com>
+Subject: PPC64/libnuma: getting the total number of numa nodes in the system
+Date: Wed, 22 Feb 2017 15:53:51 -0300
+Message-ID: <58ADDE3F.2030305@linux.vnet.ibm.com>
+Mime-Version: 1.0
+Content-Transfer-Encoding: 7bit
 Return-path: <linux-numa-owner@vger.kernel.org>
 Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
-MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
-Cc: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>, Eli Qiao <taget@linux.vnet.ibm.com>
 
-While trying to get stat of the guest process (configured with hugepages), numastat fails
+Hi,
 
-====================
-Environment details
-====================
-Linux lep8b 4.8.0-30-generic #32-Ubuntu SMP Fri Dec 2 03:43:46 UTC 2016 ppc64le ppc64le ppc64le GNU/Linu
+On PPC64 numa node numbers are not necessarily consecutive, i.e. not all nodes
+from 0 to the highest node number are available in the system. For instance:
 
-=====
-Issue
-=====
-2016-12-14 07:02:56,396 process          L0368 INFO | Running 'numastat 61257'
-2016-12-14 07:02:56,402 process          L0462 DEBUG| [stderr] *** Error in `numastat': double free or corruption (out): 0x00000100265005a0 ***
-2016-12-14 07:02:56,403 process          L0462 DEBUG| [stdout]
-2016-12-14 07:02:56,403 process          L0482 INFO | Command 'numastat 61257' finished with -6 after 0.00309896469116s
-2016-12-14 07:02:56,403 process          L0462 DEBUG| [stdout] Per-node process memory usage (in MBs) for PID 61257 (qemu-system-ppc)
-2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] ======= Backtrace: =========
-2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x86d54)[0x3fff9a736d54]
-2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x93c30)[0x3fff9a743c30]
-2016-12-14 07:02:56,404 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(cfree+0x68)[0x3fff9a748218]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(fclose+0x1c8)[0x3fff9a727d68]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] numastat(+0x7aa4)[0x401d7aa4]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] numastat(+0x2388)[0x401d2388]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(+0x2291c)[0x3fff9a6d291c]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] /lib/powerpc64le-linux-gnu/libc.so.6(__libc_start_main+0xb8)[0x3fff9a6d2b18]
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] ======= Memory map: ========
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] 401d0000-401e0000 r-xp 00000000 08:92 40325510                           /usr/bin/numastat
-2016-12-14 07:02:56,405 process          L0462 DEBUG| [stderr] 401e0000-401f0000 r--p 00000000 08:92 40325510                           /usr/bin/numastat
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 401f0000-40200000 rw-p 00010000 08:92 40325510                           /usr/bin/numastat
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 10026500000-10026530000 rw-p 00000000 00:00 0                            [heap]
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a6b0000-3fff9a860000 r-xp 00000000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a860000-3fff9a870000 ---p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a870000-3fff9a880000 r--p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a880000-3fff9a890000 rw-p 001c0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-2016-12-14 07:02:56,406 process          L0462 DEBUG| [stderr] 3fff9a8b0000-3fff9a8c0000 rw-p 00000000 00:00 0
-2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a8c0000-3fff9a8e0000 r-xp 00000000 00:00 0                          [vdso]
-2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a8e0000-3fff9a920000 r-xp 00000000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a920000-3fff9a930000 r--p 00030000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fff9a930000-3fff9a940000 rw-p 00040000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-2016-12-14 07:02:56,407 process          L0462 DEBUG| [stderr] 3fffdd320000-3fffdd350000 rw-p 00000000 00:00 0                          [stack]
+$ numactl -H
+available: 4 nodes (0-1,16-17)
+node 0 cpus: 0 8 16 24 32
+node 0 size: 130706 MB
+node 0 free: 15825 MB
+node 1 cpus: 40 48 56 64 72
+node 1 size: 0 MB
+node 1 free: 0 MB
+node 16 cpus: 80 88 96 104 112
+node 16 size: 130630 MB
+node 16 free: 7473 MB
+node 17 cpus: 120 128 136 144 152
+node 17 size: 0 MB
+node 17 free: 0 MB
+node distances:
+node   0   1  16  17
+  0:  10  20  40  40
+  1:  20  10  40  40
+ 16:  40  40  10  20
+ 17:  40  40  20  10
 
-=============
-Recreation Steps
-=============
-1. Configure host with hugepages
-2. Start a guest and attach following memory device xml,
-<?xml version='1.0' encoding='UTF-8'?>
-<memory model="dimm"><target><size unit="KiB">8388608</size><node>0</node></target><source><pagesize unit="KiB">16384</pagesize><nodemask>0</nodemask></source></memory>
-3. Set the rules in guest
-4. execute numastat of guest pid
+In libnuma it's possible to get the correct number of configured nodes (2 in
+that case: nodes 0 and 16) by numa_num_configured_nodes(), by numa_get_membind()
+and counting the number of nodes returned, or by counting the number of nodes in
+numa_all_nodes_ptr (which is listed in libnuma's manual [1]).
 
-Expected Result :
-Provide PID numastat
+However to get the total number of nodes in the system (4 in that case: node 0,
+1, 16, and 17) I could not find an appropriate function in libnuma's manual.
+Usually it seems that on x64 it's true that that number is simply
+numa_max_node() + 1 but that does not apply for PPC64 (17 + 1 != 4). Currently,
+based on libnuma.c code, I'm counting the number of nodes in numa_nodes_ptr [2]
+to find out the total number of nodes in the system, but that pointer is not
+listed in the manual (and also it's a little bit strange - taking into account
+the names of the variables - that "numa_all_nodes_ptr" contains just the
+configured nodes (nodes just with memory) and that "numa_nodes_ptr" on the other
+hand contains all the nodes in the system (including nodes without memory)).
 
-Per-node process memory usage (in MBs) for PID 55119 (qemu-system-ppc)
-Node 0          Node 1         Node 16
---------------- --------------- ---------------
-Huge                         0.00            0.00            0.00
-Heap                         2.00            0.38            0.00
-Stack                        0.00            0.00            0.00
-Private                  31800.12          183.06            0.00
-----------------  --------------- --------------- ---------------
-Total                    31802.12          183.44            0.00
+So what's the preferred way to get the total number of nodes (even numa nodes
+not configured, i.e. even nodes without memory) in an application that uses the
+libnuma?
 
-Node 17           Total
---------------- ---------------
-Huge                         0.00            0.00
-Heap                         0.00           15.25
-Stack                        0.00            0.06
-Private                      0.00        33169.31
-----------------  --------------- ---------------
-Total                        0.00        34345.00
-*** Error in `numastat': free(): invalid next size (fast): 0x000001003f2c0580 ***
-======= Backtrace: =========
-/lib/powerpc64le-linux-gnu/libc.so.6(+0x86d54)[0x3fff82866d54]
-/lib/powerpc64le-linux-gnu/libc.so.6(+0x93c30)[0x3fff82873c30]
-/lib/powerpc64le-linux-gnu/libc.so.6(cfree+0x68)[0x3fff82878218]
-numastat(+0x4244)[0x5adc4244]
-numastat(+0x7d24)[0x5adc7d24]
-numastat(+0x2388)[0x5adc2388]
-/lib/powerpc64le-linux-gnu/libc.so.6(+0x2291c)[0x3fff8280291c]
-/lib/powerpc64le-linux-gnu/libc.so.6(__libc_start_main+0xb8)[0x3fff82802b18]
-======= Memory map: ========
-5adc0000-5add0000 r-xp 00000000 08:92 40325510                           /usr/bin/numastat
-5add0000-5ade0000 r--p 00000000 08:92 40325510                           /usr/bin/numastat
-5ade0000-5adf0000 rw-p 00010000 08:92 40325510                           /usr/bin/numastat
-1003f2c0000-1003f2f0000 rw-p 00000000 00:00 0                            [heap]
-3fff827e0000-3fff82990000 r-xp 00000000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-3fff82990000-3fff829a0000 ---p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-3fff829a0000-3fff829b0000 r--p 001b0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-3fff829b0000-3fff829c0000 rw-p 001c0000 08:92 25745199                   /lib/powerpc64le-linux-gnu/libc-2.24.so
-3fff829e0000-3fff829f0000 rw-p 00000000 00:00 0
-3fff829f0000-3fff82a10000 r-xp 00000000 00:00 0                          [vdso]
-3fff82a10000-3fff82a50000 r-xp 00000000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-3fff82a50000-3fff82a60000 r--p 00030000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-3fff82a60000-3fff82a70000 rw-p 00040000 08:92 25745195                   /lib/powerpc64le-linux-gnu/ld-2.24.so
-3fffc3b90000-3fffc3bc0000 rw-p 00000000 00:00 0                          [stack]
-Aborted
+Thank you.
 
-Author : Eli Qiao <taget@linux.vnet.ibm.com>
+Best regards,
+Gustavo
 
-Signed-off-by: Eli Qiao <taget@linux.vnet.ibm.com> 
-Signed-off-by: Seeteena Thoufeek <s1seetee@linux.vnet.ibm.com>
----
- numastat.c | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
-
-diff --git a/numastat.c b/numastat.c
-index 1924dba..67902d0 100644
---- a/numastat.c
-+++ b/numastat.c
-@@ -1054,7 +1054,11 @@ void show_process_info() {
- 					} else {
- 						tmp_row = header_rows + pid_ix;
- 					}
--					int tmp_col = header_cols + node_num;
-+					// Don't assume nodes are sequential or contiguous.
-+					// Need to find correct tmp_col from node_ix_map
-+					int i = 0;
-+					while(node_ix_map[i++] != node_num);
-+					int tmp_col = header_cols + i - 1;
- 					double_addto(&table, tmp_row, tmp_col, value);
- 					double_addto(&table, tmp_row, total_col_ix, value);
- 					double_addto(&table, total_row_ix, tmp_col, value);
--- 
-1.8.3.1
+[1] https://github.com/numactl/numactl/blob/master/numa.3#L294
+[2] https://github.com/numactl/numactl/blob/master/numa.h#L155
