@@ -1,76 +1,91 @@
-From: "Michael Kerrisk (man-pages)" <mtk.manpages-Re5JQEeQqe8AvxtiuMwx3w@public.gmane.org>
-Subject: Re: Missing include in mbind(2) and set_mempolicy(2) manpages?
-Date: Wed, 19 Apr 2017 15:28:16 +0200
-Message-ID: <40f295c1-abb1-b7cf-4c9b-fd62b58117ab@gmail.com>
-References: <1d46ea2d-0076-603d-d922-1f414c91cea2@suse.cz>
- <CAKgNAkhBRXm22fBS72T4CP6RutEubaqyDFUJe4gwje_irATzkQ@mail.gmail.com>
-Reply-To: mtk.manpages-Re5JQEeQqe8AvxtiuMwx3w@public.gmane.org
-Mime-Version: 1.0
-Content-Transfer-Encoding: 7bit
-Return-path: <linux-man-owner-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=20161025;
-        h=subject:reply-to:references:to:cc:from:message-id:date:user-agent
-         :mime-version:in-reply-to:content-transfer-encoding;
-        bh=R5wkUGVkvvAMVBwJRLqDLwJ8704CJoHYi9uwsGXrM1E=;
-        b=XiEbLNPtR1kMWmFFXw54t6FlPgtc4GmLOGiJFpKUwIldZizqZYfM7wRBjL1ealsCVX
-         7izAJaAMsIKO5pUCwcF/cwnMVOLhbXr5SGZU9DZRb97uMTonQxrOrlYULiXCmWSk+QOl
-         SwDIH9yootf42ExbKook9OGfk7CvnwgYy+/3xn9Aa90BmkU4LHdpLfe/8+qtXX1MlXZ7
-         wJebCKL2WjjPyReUi/oGTyXRhC+ijaKaR8zCyntUaNvr3ZO8mYDhELu6JKgLz3puyIYo
-         wKV9ALtorj6QcbZsK9Unk6YnVYFgjIL2a33k+hUQZ1RJPIFIF32m15taACJh1q2YjVZP
-         tasg==
-In-Reply-To: <CAKgNAkhBRXm22fBS72T4CP6RutEubaqyDFUJe4gwje_irATzkQ-JsoAwUIsXosN+BqQ9rBEUg@public.gmane.org>
-Sender: linux-man-owner-u79uwXL29TY76Z2rM5mHXA@public.gmane.org
+From: Petr Oros <poros@redhat.com>
+Subject: [PATCH] numastat: fix bad column calculation in show_process_info
+Date: Thu, 25 May 2017 13:36:32 +0200
+Message-ID: <20170525113632.11638-1-poros@redhat.com>
+Return-path: <linux-numa-owner@vger.kernel.org>
+DKIM-Filter: OpenDKIM Filter v2.11.0 mx1.redhat.com 1A2CBC04B302
+Sender: linux-numa-owner@vger.kernel.org
 List-ID: <linux-numa.vger.kernel.org>
+MIME-Version: 1.0
 Content-Type: text/plain; charset="us-ascii"
-To: Vlastimil Babka <vbabka-AlSwsSmVLrQ@public.gmane.org>, Filipe Brandenburger <filbranden-hpIqsD4AKlfQT0dZR+AlfA@public.gmane.org>, Andi Kleen <andi-Vw/NltI1exuRpAAqCnN02g@public.gmane.org>
-Cc: "linux-man-u79uwXL29TY76Z2rM5mHXA@public.gmane.org" <linux-man-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-numa <linux-numa-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>
+Content-Transfer-Encoding: 7bit
+To: linux-numa@vger.kernel.org
 
-Andi, Filipe: Ping!
+	When system has non contiguous numa node number, double_add writing in bad area in table struct.
 
-Thanks,
+	[root@ibm-p8-03-lp1 numactl]# numastat qemu-kvm
 
-Michael
+	Per-node process memory usage (in MBs) for PID 33331 (qemu-kvm)
+        	                   Node 0          Node 3           Total
+                	  --------------- --------------- ---------------
+	Huge                         0.00            0.00            0.00
+	Heap                         0.00            0.00           23.75
+	24                           0.00            0.00            0.62
+	1                            0.00            0.00           47.62
+	----------------  --------------- --------------- ---------------
+	Total                        0.00            0.00           72.00
+	*** Error in `numastat': double free or corruption (!prev): 0x00000100077301c0 ***
+	======= Backtrace: =========
+	/lib64/libc.so.6(cfree+0x44c)[0x3fff8df24dec]
+	numastat[0x100025b0]
+	numastat[0x1000444c]
+	numastat[0x100014c4]
+	/lib64/libc.so.6(+0x24700)[0x3fff8deb4700]
+	/lib64/libc.so.6(__libc_start_main+0xc4)[0x3fff8deb48f4]
+	======= Memory map: ========
+	10000000-10010000 r-xp 00000000 fd:00 16136                              /usr/bin/numastat
+	10010000-10020000 r--p 00000000 fd:00 16136                              /usr/bin/numastat
+	10020000-10030000 rw-p 00010000 fd:00 16136                              /usr/bin/numastat
+	10007730000-10007760000 rw-p 00000000 00:00 0                            [heap]
+	3fff8de80000-3fff8de90000 rw-p 00000000 00:00 0
+	3fff8de90000-3fff8e050000 r-xp 00000000 fd:00 33616617                   /usr/lib64/libc-2.17.so
+	3fff8e050000-3fff8e060000 r--p 001b0000 fd:00 33616617                   /usr/lib64/libc-2.17.so
+	3fff8e060000-3fff8e070000 rw-p 001c0000 fd:00 33616617                   /usr/lib64/libc-2.17.so
+	3fff8e070000-3fff8e080000 rw-p 00000000 00:00 0
+	3fff8e080000-3fff8e0a0000 r-xp 00000000 00:00 0                          [vdso]
+	3fff8e0a0000-3fff8e0d0000 r-xp 00000000 fd:00 35349218                   /usr/lib64/ld-2.17.so
+	3fff8e0d0000-3fff8e0e0000 r--p 00020000 fd:00 35349218                   /usr/lib64/ld-2.17.so
+	3fff8e0e0000-3fff8e0f0000 rw-p 00030000 fd:00 35349218                   /usr/lib64/ld-2.17.so
+	3fffeeef0000-3fffeef20000 rw-p 00000000 00:00 0                          [stack]
+	(SIGABRT)
 
+	After fix:
+	[root@ibm-p8-03-lp1 numactl]# numastat qemu-kvm
 
-On 01/23/2017 12:57 AM, Michael Kerrisk (man-pages) wrote:
-> Andi, Filipe,
-> 
-> See the bug report below. I think the problem is rather that the
-> header files should be fixed. Why are MPOL_F_STATIC_NODES and
-> MPOL_F_RELATIVE_NODES not declared in numaif.h, whereas the other
-> MPOL_* constants are?
-> 
-> Cheers,
-> 
-> Michael
-> 
-> 
-> On 19 January 2017 at 01:05, Vlastimil Babka <vbabka-AlSwsSmVLrQ@public.gmane.org> wrote:
->> Hi,
->>
->> the two manpages state that you have to #include <numaif.h>
->> But apparently this is not enough when one wants to use the
->> MPOL_F_STATIC_NODES or MPOL_F_RELATIVE_NODES flag. With grep I found that
->> these are defined in linux/mempolicy.h.
->>
->> This is on openSUSE Tumbleweed, numaif.h comes from
->> libnuma-devel-2.0.10-5.7.x86_64 (I checked upstream 2.0.11 tarball, no
->> difference here).
->> linux/mempolicy.h is from linux-glibc-devel-4.8-1.1.noarch
->>
->> Thanks,
->> Vlastimil
-> 
-> 
-> 
+	Per-node process memory usage (in MBs) for PID 33331 (qemu-kvm)
+        	                   Node 0          Node 3           Total
+                	  --------------- --------------- ---------------
+	Huge                         0.00            0.00            0.00
+	Heap                         0.00           23.75           23.75
+	Stack                        0.00            0.62            0.62
+	Private                      0.00           47.62           47.62
+	----------------  --------------- --------------- ---------------
+	Total                        0.00           72.00           72.00
+	[root@ibm-p8-03-lp1 numactl]#
 
+Signed-off-by: Petr Oros <poros@redhat.com>
+---
+ numastat.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
 
+diff --git a/numastat.c b/numastat.c
+index 1924dba..ffc8891 100644
+--- a/numastat.c
++++ b/numastat.c
+@@ -1054,7 +1054,13 @@ void show_process_info() {
+ 					} else {
+ 						tmp_row = header_rows + pid_ix;
+ 					}
+-					int tmp_col = header_cols + node_num;
++					int tmp_col = header_cols;
++					for (int ix = 0; (ix < num_nodes); ix++) {
++						if (node_ix_map[ix] == node_num) {
++							tmp_col = tmp_col + ix;
++							break;
++						}
++					}
+ 					double_addto(&table, tmp_row, tmp_col, value);
+ 					double_addto(&table, tmp_row, total_col_ix, value);
+ 					double_addto(&table, total_row_ix, tmp_col, value);
 -- 
-Michael Kerrisk
-Linux man-pages maintainer; http://www.kernel.org/doc/man-pages/
-Linux/UNIX System Programming Training: http://man7.org/training/
---
-To unsubscribe from this list: send the line "unsubscribe linux-man" in
-the body of a message to majordomo-u79uwXL29TY76Z2rM5mHXA@public.gmane.org
-More majordomo info at  http://vger.kernel.org/majordomo-info.html
+2.13.0
