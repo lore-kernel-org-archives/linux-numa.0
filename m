@@ -1,46 +1,37 @@
-From: Serge Ayoun <serge.ayoun@gmail.com>
-Subject: Several calls to set_mempolicy and heap consistency
-Date: Thu, 8 Jun 2017 17:05:43 +0300
-Message-ID: <CAF4-xDgmjwru24+zgKwr02cYVbK1Mg0-CYMMMZj5BjQiFQi3ow@mail.gmail.com>
+From: "Business Group (rgmgxodf)" <xklddayq-Re5JQEeQqe8AvxtiuMwx3w@public.gmane.org>
+Subject: =?windows-1251?B?UmU6KDYpIGxpbnV4LW1vZHVsZXNAdmdlci5r?=
+ =?windows-1251?B?ZXJuZWwub3JnIEUtbWFpbCBkYXRhYmFzZSBm?=
+ =?windows-1251?B?b3IgJDEwIHBlciBjb3VudHJ5IC8gRS1tYWls?=
+ =?windows-1251?B?IOHg5/sg7+4gJDEwIOfgIPHy8ODt8y4uLg==?=
+Date: Thu, 25 Jan 2018 02:18:43 +0400
+Message-ID: <C0C573202BFFD0D30F0A43B8FCF20DFD@gmail.com>
+Reply-To: "Business Group \(rgmgxodf\)" <kzakbfizy-Re5JQEeQqe8AvxtiuMwx3w@public.gmane.org>
 Mime-Version: 1.0
-Return-path: <linux-numa-owner@vger.kernel.org>
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
-        d=gmail.com; s=20161025;
-        h=mime-version:from:date:message-id:subject:to;
-        bh=zJnGm8mwzxC/lsVxCDITgphDo23MJXm+ZDd7VlnbqYc=;
-        b=Jfy5jPLDBnZlLvF3OL9L/MZ8l+ZoP1m+zYPebqNF1TOaPLWWz+OFfdvSQ2gy2JffjZ
-         iDRQLIQGEIsZejk4+kCQcZ2MCJzs8WKih3DkeMG1e0aJh1lXbppRn0Iedt4FXkYV8Dbi
-         PIMv3yOjV5LrIC62C7/dh5DOOoovughG78Os8LjxTjZIuBxVB0QNA+w30QzbiKTdqzVg
-         IE790WtkPlracgS4xKJzw7UeiMmKhmKK7D7FPAnXz+RWrgK52u3NLQ3CN1s7kQxeHrbv
-         SmIGyVFnnvC34a0dafKUb5Nr2U4TbivlDITd/lgS0ncbAbEBehMjzNfdg5IAiVHM8Q0S
-         cFCQ==
-Sender: linux-numa-owner@vger.kernel.org
-List-ID: <linux-numa.vger.kernel.org>
-Content-Type: text/plain; charset="us-ascii"
-Content-Transfer-Encoding: 7bit
-To: linux-numa@vger.kernel.org
+Content-Transfer-Encoding: base64
+Return-path: <linux-nvdimm-bounces-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>
+List-Id: <linux-numa.vger.kernel.org>
+List-Unsubscribe: <https://lists.01.org/mailman/options/linux-nvdimm>,
+ <mailto:linux-nvdimm-request-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org?subject=unsubscribe>
+List-Archive: <http://lists.01.org/pipermail/linux-nvdimm/>
+List-Post: <mailto:linux-nvdimm-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>
+List-Help: <mailto:linux-nvdimm-request-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org?subject=help>
+List-Subscribe: <https://lists.01.org/mailman/listinfo/linux-nvdimm>,
+ <mailto:linux-nvdimm-request-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org?subject=subscribe>
+Errors-To: linux-nvdimm-bounces-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org
+Sender: "Linux-nvdimm" <linux-nvdimm-bounces-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>
+Content-Type: text/plain; charset="windows-1251"
+To: linux-modules <linux-modules-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-msdos <linux-msdos-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-mtd-request <linux-mtd-request-IAPFreCvJWM7uuMidbF8XUB+6BGkLq7r@public.gmane.org>, linux-mtd <linux-mtd-IAPFreCvJWM7uuMidbF8XUB+6BGkLq7r@public.gmane.org>, linux-net <linux-net-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-net <linux-net-4ESfhGDvgol+CIkdHa1UOg@public.gmane.org>, linux-nfc <linux-nfc-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>, linux-nforce-bugs <linux-nforce-bugs-DDmLM1+adcrQT0dZR+AlfA@public.gmane.org>, linux-nfs <linux-nfs-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-numa <linux-numa-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-nvdimm-bounces <linux-nvdimm-bounces-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>, linux-nvdimm <linux-nvdimm-hn68Rpc1hR1g9hUCZPvPmw@public.gmane.org>, linux-nvme <linux-nvme-IAPFreCvJWM7uuMidbF8XUB+6BGkLq7r@public.gmane.org>, linux-omap <linux-omap-u79uwXL29TY76Z2rM5mHXA@public.gmane.org>, linux-oxnas <linux-oxnas-Xt5XgHjqiBU06sgRBLv0+0B+6BGkLq7r@public.gmane.org>
 
-We are trying to understand the usage model with numa in order to see
-how SGX technology can cope with NUMA and we have a few points that
-are not clear. Maybe someone can put some light:
-
-Imagine (for example) that someone calls set_mempolicy(node=1) on say
-thread t1. And calls set_mempolicy(node=2) on thread t2.
-
-Any subsequent allocations made on thread t1 will come from node 1 -
-agreed. But then if those buffers are freed back to the heap and
-thread t2 calls alloc(), can the same buffer (just freed by t1) be
-returned to t2 by the heap? In short how does the heap ensure
-consistency of the policies across threads? Is their extra code
-required in the heap manager in order to be NUMA compliant.
-
-Second question: suppose t1 calls set_mempolicy(node=1) at some time=0
-and calls set_mempolicy(node=2) at time=100. Again buffers being
-released back to the heap between time 0 and 100 are all from node 1
-and potentially can be used for allocation after time 100; i.e. those
-allocations will not be consistent with the policy set at time 100.
-The question is about how those conflicts are being resolved, special
-heap manager / rules about using the NUMA apis / others?
-
-Thanks in advance,
-Serge
+SGVsbG8gbGludXgtbW9kdWxlc0B2Z2VyLmtlcm5lbC5vcmcKRS1tYWlsIGRhdGFiYXNlIGZvciAk
+MTAgcGVyIGNvdW50cnkuW3RnbnlxYWNdIApGb3IgbWFya2V0aW5nLCBhZHZlcnRpc2luZywgbmV3
+c2xldHRlcnMuW2JtdXZnaWVdIAorIEJvbnVzZXMsIGRpc2NvdW50cyBhbmQgbXVjaCBtb3JlLlty
+aWdrdHBuXSAKKyBGaXJzdCBiYXNlLCB0aGVuIG1vbmV5LltiemNhbWd3XSAKSHVycnkgdXAuIERl
+dGFpbHMgb246IGFuZHJleTEwMDA3N0BnbWFpbC5jb20gb3IgYnkgSUNROiA2NjY3ODQ0MzAgW2F0
+dnJoY10gCgrE7uHw++kg5OXt/CBsaW51eC1tb2R1bGVzQHZnZXIua2VybmVsLm9yZwpFLW1haWwg
+4eDn+yDv7iAkMTAg5+Ag8fLw4O3zLltkaXBveV0gCsTr/yDs4PDq5fLo7ePu4vv1LCDw5err4Ozt
++/UsIPDg8fH76+7qLltrd2ZiYnFwXSAKKyDB7u3z8fssIPHq6OTq6CDoIOzt7uPu5SDk8PPj7uUu
+W3d3cmNrcl0gCisg0e3g9+Dr4CDh4Of7LCDv7vLu7CDk5e384+guW3docHVmcXhdIArR7+X46PLl
+LiDE5fLg6+gg7+46IHdiYXNlQGxpc3QucnUg6OvoIO/uIElDUTogNjY2Nzg0NDMwIFtzYXh3cGRn
+XSAKX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX18KTGludXgt
+bnZkaW1tIG1haWxpbmcgbGlzdApMaW51eC1udmRpbW1AbGlzdHMuMDEub3JnCmh0dHBzOi8vbGlz
+dHMuMDEub3JnL21haWxtYW4vbGlzdGluZm8vbGludXgtbnZkaW1tCg==
