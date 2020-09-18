@@ -1,31 +1,39 @@
-From: Ahmad Nouralizadeh <ahmad.mlists@gmail.com>
-Subject: Reusing NUMA Subsystem
-Date: Sun, 5 Jul 2020 02:10:10 +0430
-Message-ID: <CAMYFX7k==W59rZhVGfS+W2tfp=mJPnh9W0R7bXtBvmKRjC1VVw@mail.gmail.com>
+From: Filipe Brandenburger <filbranden@gmail.com>
+Subject: libnuma/numactl 2.0.14 available
+Date: Thu, 17 Sep 2020 20:29:54 -0700
+Message-ID: <CABe66sVC1mDRr0BMB+JsbmxmAC4nDhpuvNj+6_J4mTb3H6dR_A@mail.gmail.com>
 Mime-Version: 1.0
 Return-path: <linux-numa-owner@vger.kernel.org>
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
         d=gmail.com; s=20161025;
         h=mime-version:from:date:message-id:subject:to;
-        bh=dHd7OlMJbRVL+WwzcOX/spXjtt8CGGJ+LUaRL7HUsBo=;
-        b=nZS+YPsa5wv2ZOVf18SE397WUb9uULvbpYtRNw44OKs0aOkqUeR3WOrvC6yZK70vXF
-         GcHW9LAQRLOQcdPU1vyrT7yGvZqgg4NvBnB+WrUG63617T1SdiFZFbGj64u/NZekdfeQ
-         H6JRaUgHbaNkcBDeCYqvR7stKMzNLtTDlHpHoBv0sansZmCMmIMOo8NVtlpd/UeZzkg4
-         v2Kw/puW0XLR/7HINXaq1zCUaAt9gIZQKsFas6jXc1TrsLubd8J4wqlmkY8LDer/Hl3m
-         3CuZZDFrkXgNSJS1ba3PS2CWTeloB7E74JgmJQNYkf9poEM5qG3hnL46JmC9d73VfPke
-         iQaQ==
-Sender: linux-numa-owner@vger.kernel.org
+        bh=ow4qp6l+6o8CNGO2pU4FboUgcRC1XVV7JJw2lcMn+Zg=;
+        b=lHOAjbdtjuTdiFYmd2HaKWj4Q49MJ0dy5ZqCA3hNwrqiwmRHt3wl1/d+mC6tWqc52e
+         HxkcI09rM4nh+x8jjPwg3j0DparH/ppPVqUEBWYL6qUO0MfYpRHlW/apsvU8hHnnDvqi
+         4YQ7DCD3czvCSJWOYg4n6cL2MT1U3QnKRmTxDv3jA5vcsRsOg0nk91RismagkjiWBunN
+         BsVpvqRk+iEyxsbL0Gr01wB3H4zvHnAMThAT+l3rOX9SjiYrz5gFC4N8EE0HVflCvFCU
+         mDkCKuYTevGlG6/f7yQ6iM2nJl8MkpJRJxvn+ishrLNkuBsjQlRZr55sJd60i1MYYvqK
+         CnAw==
 List-ID: <linux-numa.vger.kernel.org>
 Content-Type: text/plain; charset="us-ascii"
 Content-Transfer-Encoding: 7bit
 To: linux-numa@vger.kernel.org
 
-Hi,
+The current version of libnuma and numactl is now released as 2.0.14.
 
-I have to isolate part of my DRAM (e.g., a rank) and allocate data,
-selectively, only from that portion. It seems that the NUMA subsystem
-will be a suitable option. Am I right? Could somebody tell me where
-should I start? Should I use "CONFIG_NUMA" or "CONFIG_NUMA_EMU"?
-Any help would be greatly appreciated!
+Among other fixes, the current version fixes the LTO build under gcc 10.
 
-Regards.
+The latest tarball is available for download at:
+https://github.com/numactl/numactl/releases/download/v2.0.14/numactl-2.0.14.tar.gz
+
+Which is a build of the git repo at tag v2.0.14:
+https://github.com/numactl/numactl/releases/tag/v2.0.14
+
+The changes since last release can be seen here:
+https://github.com/numactl/numactl/compare/v2.0.13...v2.0.14
+
+To report issues and send PRs:
+https://github.com/numactl/numactl
+
+Thanks!
+Filipe
