@@ -1,56 +1,56 @@
-Authentication-Results: smtp.subspace.kernel.org; arc=none smtp.remote-ip=163.5.26.168
+Authentication-Results: smtp.subspace.kernel.org; arc=none smtp.remote-ip=41.216.188.158
 ARC-Seal: i=1; d=subspace.kernel.org; s=arc20261015; a=rsa-sha256; cv=none;
-	t=1796803455;
-	b=3K08J6TzhU6ttqbO5qs083aAQqCrq3R0kRXTL/fGz8HyeBJSAHZuoPTyd5/LU4iO1Wh+
-	 ZYYp6C+GH7o8UenlWvsSLETXo5OgCQg4773SuuwKhWpKyo1R1MEp4ZGWj2Oq54tFgoRKb
-	 EXDildEOEl01RuBBtD/66zmB74rlNu8yLYORwCoRJ0a9jH4/cTf8pHp4MMmdCQUCb4AXL
-	 aLUZGFFMJQHERPV2RePSJ96sGq13y1HaIHGjz8yYashLx3OeYMBzYsURtd+JivYJp4moB
-	 Yg4uQUKMtv1jRJgQXeS5F+zCHVTvsJkSdM9+nliAOFOpANrmVtWIsz5mWS6qSNcSdEA==
+	t=1796968110;
+	b=SNoysrG5iupOe3ad8EVyMFgH1yipnLpmSgBU5wCbO+t3yrmeebOoVcUZXs7DM2+DwSaq
+	 tZB+UFDrvrBJGXu4we0Gbq0G3DVwnVCJXK/z0mJEOdyveD58uAOILzqjvbfalv1ewYMgX
+	 rd3o+oZ9tg8FPBLVmcx7xkSX5jTMCZwU4urdOkBQhOz6b4zC2H2uHOxHN01Fnq1z/U3vL
+	 GkCY1xPRJEfloaqCgEDGzjS5Jc7aKjFbjJkL3YJxMxFb+p2V15gSJ7eiyMD/zOKPFwaqG
+	 UUGXYmoiOVvARREU6r7TReasAUyVwSY1FVEr49SGEFexKWzOaRVG7qJhCKxmXkxvafA==
 ARC-Message-Signature: i=1; d=subspace.kernel.org; s=arc20261015;
-	a=rsa-sha256; c=relaxed/relaxed; t=1796803455;
+	a=rsa-sha256; c=relaxed/relaxed; t=1796968110;
 	h=DMARC-Filter:Received:DKIM-Signature:From:To:Subject:Date:Message-ID:
 	 Reply-To:List-Unsubscribe:MIME-Version:Content-Type:
 	 Content-Transfer-Encoding;
-	bh=b7w7vkI8Srs5C3PiYlF2/OGuphiH1jrNaJJzYXaEyHg=;
-	b=0jbklXtGHmrfQTF3in+mPauPmbDg/H6CQ5AvFIF0Z2eVu+SBM1hSwhynr1hghYixAwXJ
-	 zhY6v6FDFb809xKiPJ9Oo3HjzJ95oGQj99LrwQbMDsnsMmH5GjDYcDVSg3pK343Pu5Qgk
-	 i2Q/gVQUgUHF0vGy8BkxcNiLQNGEyZyb5vtJJ6YKt3TnrTPsO42jwZjqzyBuyuYfnyA6z
-	 mFhrQp/Zw+wa4PcMaYN0KyPfpgr0OMtIKiUSY7INpbimyji5pJVDM7qoCXamAe8wooOZW
-	 hYOGnkAgFLQ90s0Tal3hH+ryLKnTd2GdLrJ4Laes6Eni716aN1yMcy1t0byYEZZo52A==
+	bh=fB1JGnLBmV+a/y1u8h1FhAXBecT/ULHvDVXulGy7KK4=;
+	b=pPH601clgTZmLm3Ivdqi+uXkadIeorXPwuFUiKmu9hCc4KLwsbh8P4Erh9gDkXJmLVvT
+	 VaTjl44jraF9BEjW3vR+0MFul9Whh8y/6nm98QaABUZUOGDx0SVr82es0rQTBujo81nHI
+	 zNLsjYH5SMhmuMrJqULl5CgwaYjwcOrA0ZOXg3YhZsVifHuCLajN6kQ7n9li8SBace2fQ
+	 AI3MEriD37suU2lIoDyhZE/Up1mf8CkA5HnojXmD03QPDm60TbKKdTgejTgAJjnDDO1Qg
+	 GU9hq8J/CSISpwY8+cpetnoLZmcTvAvowXFhrgXt0JwVP5Vu5heoFmj3Ckd/YqdyXTA==
 ARC-Authentication-Results: i=1; smtp.subspace.kernel.org; 
 	dmarc=pass header.from=rzyxf.com;
 	spf=pass smtp.mailfrom=dsn.rzyxf.com;
-	dkim=pass header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta157r20261207 header.b=agA1S+ti;
-	arc=none smtp.remote-ip=163.5.26.168
-Received: from mta168.rzyxf.com (mta168.rzyxf.com [163.5.26.168])
+	dkim=pass header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta158r20261207 header.b="rlD2QWF/";
+	arc=none smtp.remote-ip=41.216.188.158
+Received: from mta158.rzyxf.com (mta158.rzyxf.com [41.216.188.158])
 	(using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits)
 	 key-exchange X25519 server-signature ECDSA (prime256v1) server-digest SHA256)
 	(No client certificate requested)
-	by smtp.subspace.kernel.org (Postfix) with ESMTPS id A1AD5606A32F
-	for <linux-numa@vger.kernel.org>; Wed,  9 Dec 2026 08:04:14 +0000 (UTC)
-DMARC-Filter: OpenDMARC Filter v1.4.2 smtp.subspace.kernel.org A1AD5606A32F
+	by smtp.subspace.kernel.org (Postfix) with ESMTPS id 87BE3606A31D
+	for <linux-numa@vger.kernel.org>; Fri, 11 Dec 2026 05:48:29 +0000 (UTC)
+DMARC-Filter: OpenDMARC Filter v1.4.2 smtp.subspace.kernel.org 87BE3606A31D
 Authentication-Results: smtp.subspace.kernel.org; dmarc=pass (p=none dis=none) header.from=rzyxf.com
 Authentication-Results: smtp.subspace.kernel.org; spf=pass smtp.mailfrom=dsn.rzyxf.com
 Authentication-Results: smtp.subspace.kernel.org;
-	dkim=pass (2048-bit key, unprotected) header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta157r20261207 header.b=agA1S+ti
-Received: from mta157.rzyxf.com (localhost [127.0.0.1])
-	by mta168.rzyxf.com (Postfix) with ESMTP id A8137D27107
-	for <linux-numa@vger.kernel.org>; Wed,  9 Dec 2026 08:04:01 +0000 (GMT)
+	dkim=pass (2048-bit key, unprotected) header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta158r20261207 header.b=rlD2QWF/
+Received: from mta158.rzyxf.com (localhost [127.0.0.1])
+	by mta158.rzyxf.com (Postfix) with ESMTP id 4BBEC58764
+	for <linux-numa@vger.kernel.org>; Fri, 11 Dec 2026 00:48:22 -0500 (EST)
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=rzyxf.com;
-	s=mta157r20261207; t=1796803441;
-	bh=b7w7vkI8Srs5C3PiYlF2/OGuphiH1jrNaJJzYXaEyHg=;
-	h=From:To:Subject:Date:Reply-To:List-Unsubscribe:From;
-	b=agA1S+tiGld5b1BscIhkomX28RaTViZJBz1uCEzHdLANbZ65x4eoCglyyyen3UClj
-	 Kuogdqx0nOXY1lGZIZFaBL6/erl2yUYfGwsdJZK0oD2pKh9KpeFTfzDAsRlbmHtw1/
-	 UHU10mWkfQdKIDFAXQaYJcgQlKWrm4ibdQP4qjmpw0vDa2zLLdhItQEORvT2d0M2i3
-	 wbRjyJX0NuCLkx5WjeGYeKfkNhjNjUCsTmsxcK7SpEcbHh7I4oyiPLptqjL2si7iHo
-	 CSW3gDnCvqNAFmDlwO2Jzhwy1v/HGerhx00/75a554licVrOltKlRMbg7pFX+CRmYX
-	 oYpWIgxCVoluw==
-From: "Marco Bellini (Padova Ride Tech)" <order@rzyxf.com>
+	s=mta158r20261207; t=1796968102;
+	bh=fB1JGnLBmV+a/y1u8h1FhAXBecT/ULHvDVXulGy7KK4=;
+	h=From:To:Subject:Date:Reply-To:List-Unsubscribe;
+	b=rlD2QWF//v1QPhVBgnQCOXBd1XtiT5EluV5Npt6EuVnI7bCXyYK7q+lSvXGH6p8to
+	 jendLlUPNdtYg7YUhHZ7XdTHfwL0fZRIESKW+a1/BgMiYnw+Sac1rQOCj9R1xqMNIH
+	 5AeA5nq0N+sUbcvkbglXLO7hAZ8DWo1mpNfjf0a9be3TbBB5r0v9+SND1TnG/UlNu4
+	 z2RlNE8H+mP7FXkw3Nf7QBYljuG6GHB/29E5EAB+KHKNWjrT24G1HyxTdSoznRIeEI
+	 0bmrsNv/hJ1NOTaDqokk7tiGTXADWxQy38MV56lAHlIDFsDS+dFj+rS4ELhWBIve8h
+	 rBocRofKlB1kw==
+From: "Stijn Kok (Nijmegen Rijwiel Co)" <order@rzyxf.com>
 To: linux-numa@vger.kernel.org
-Subject: Partnering across Europe on electric bicycles from Germany
-Date: Wed, 09 Dec 2026 08:04:01 GMT
-Message-ID: <cp261208-mta168-b009-954-00f00a67@rzyxf.com>
+Subject: Electric bicycles and motorcycles held locally in Germany
+Date: Fri, 11 Dec 2026 05:48:22 GMT
+Message-ID: <cp261210-mta158-b004-12563-a4ae83f2@rzyxf.com>
 Reply-To: order@rzyxf.com
 X-Mailing-List: linux-numa@vger.kernel.org
 List-Id: <linux-numa.vger.kernel.org>
@@ -64,49 +64,50 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
-Hello team,
+Hello,
 
-I am reaching out on behalf of Padova Ride Tech. We manufacture our electri=
-c bicycles directly and maintain a well-stocked warehouse in Germany for Eu=
-ropean partners.
+We are getting in touch from Nijmegen Rijwiel Co to introduce our direct fa=
+ctory program for Europe. Every model is produced in our own plant and stag=
+ed in our German warehouse so regional trade partners can source smoothly.
 
-With factory production backed by active German warehouse stock, working to=
-gether across Europe stays smooth and practical. Fast shipment leaves our G=
-erman hub and reaches partners across Europe in 3-5 business days, removing=
- overseas waits and import hurdles. Small mixed-model trial batches let you=
- test several styles comfortably upfront.
+Our German warehouse holds finished factory stock ready for immediate Europ=
+ean allocation throughout the year. Fast transit from Germany reaches partn=
+ers across Europe in 3-5 business days, completely sidestepping overseas wa=
+it times. You can open comfortably with a small mixed-model trial batch sui=
+ted to local roads.
 
-We manufacture a versatile range of electric bicycles and electric two-whee=
-lers serving many rider needs across Europe:
-- Folding commuter electric bicycles: compact builds ideal for daily commut=
-es, apartments, and travel.
-- Step-through city electric bicycles: comfortable upright riding geometry =
-made for everyday urban trips.
-- Wide-tyre and all-terrain electric bicycles: sturdy front and full-suspen=
-sion models for cobblestones, gravel, and countryside.
-- Mountain and trekking electric bicycles: balanced frames for sport riding=
-, weekend touring, and longer distances.
-- Cargo electric bicycles: practical load-carrying builds for families, loc=
-al shops, and urban utility.
-- Electric motorcycles: modern electric two-wheelers crafted for smooth cit=
-y and suburban riding.
+Our manufacturing program spans six core electric two-wheeler categories ta=
+ilored to European roads:
+- Step-through city and urban electric bicycles: smooth low-entry frames bu=
+ilt for frequent town stops.
+- Trekking and touring electric bicycles: composed all-day builds for cycle=
+ paths and open country roads.
+- Folding electric bicycles: neat foldable models ready for rail links, stu=
+dio flats, and holidays.
+- Mountain and fat-tire electric bicycles: high-traction trail builds suite=
+d to mud, sand, and gravel.
+- Family and commercial cargo electric bicycles: steady utility builds for =
+school runs and local logistics.
+- Electric motorcycles and electric mopeds: sleek road two-wheelers made fo=
+r easy urban travel.
 
-In short, almost every mainstream electric bicycle category is represented =
-here, allowing you to curate the mix that works best in your area.
+Core models are stocked right now in Germany, mixed models are welcome in a=
+ny batch, and full EU-ready documentation is included.
 
-Our cooperation is open to independent bicycle shops, regional wholesalers,=
- and growing distributors expanding in their local markets. Online stores c=
-an also sell our electric bicycles through direct fulfilment from our Germa=
-n warehouse without carrying heavy local inventory.
+Our factory partners with independent bicycle shops, local dealers, and reg=
+ional distributors expanding their electric range. We actively develop new =
+dealers across Europe and welcome ambitious local businesses entering the s=
+egment. Digital shops and online stores can also sell our lineup via direct=
+ fulfillment from our German warehouse without local storage.
 
-If this looks relevant, simply reply with your business channel (shop, dist=
-ributor, or online store), your country or city, and the categories of inte=
-rest. We will send over our full product catalogue, technical specification=
-s, current German warehouse stock overview, and partner terms.
+Just reply with three details: your business type (retail shop, dealer, dis=
+tributor, or online store), country or region, and categories to review. We=
+ will promptly send our full catalogue, technical sheets, German stock list=
+, and trade terms.
 
-With kind regards,
-Marco Bellini
-Padova Ride Tech
+Warm regards,
+Stijn Kok
+Nijmegen Rijwiel Co
 
-To decline future updates from us, just reply STOP.
+Prefer not to receive further messages from us? Simply reply with STOP.
 
