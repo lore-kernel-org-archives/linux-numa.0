@@ -1,56 +1,56 @@
-Authentication-Results: smtp.subspace.kernel.org; arc=none smtp.remote-ip=5.182.19.37
+Authentication-Results: smtp.subspace.kernel.org; arc=none smtp.remote-ip=163.5.26.105
 ARC-Seal: i=1; d=subspace.kernel.org; s=arc20261015; a=rsa-sha256; cv=none;
-	t=1797654418;
-	b=GNropL3ndwOFdD90K7+KOBEh3bKDTxdJ4AIqBBBFmBiHrm7OZWBlM1PWEeFxHpWHjFlA
-	 Tke6Ou7nR9QF3RdpsTz1h5MknTgGHjfya4hPeedFfSWtdaXSkwO6umCmjJzwEmk3R4xNf
-	 3XxeFUiTinxpq3vNVIyieM1G5i5HKiI80yjyfvpt/0ScyXbcdUyGviSYnTFSYqdRB7OAS
-	 Ptq4UmCpH6/3cym35n/yD6sFvgxH+eBdxiPUqjlVyQwpPHXdeb1x14UMpLStoP8XXmvss
-	 akGRUdep/jml4hkcaHsa5NQFN1kv/OHnU762ig60eDQb5v5+8ej0gf5BBtI3kAy/S/g==
+	t=1797993868;
+	b=RyL233JFE/sAVFJrqBy8V0wi13PFVFtSF67XnB4z/oi4LZpBH/lVAchuhNNbQuEMdSu1
+	 498IoWFuMyyIhAKqdKz40v04RHKizEGaNWKQ77h0eHkfE1+LpSqrxTnx53PWxduf8L/kU
+	 rJqi/JHorqdCsNECbZeH8TkeHBE1969s2VbrbxTkxJNl/TPTSml3IWZ1KUBdif5vFmi7f
+	 ToTPimy4Rh0Y/o31JJHtWggTT2IvAjEcbsdoLLLpcrWwMpxXQw9vSSmhh5FVFvhrkMPtT
+	 T+M0G3C6rNBU6bXrcyU9VQ314Xlq7VCyzPgkewq35LsbT+myLKElDvTpP/U0RYX2TrQ==
 ARC-Message-Signature: i=1; d=subspace.kernel.org; s=arc20261015;
-	a=rsa-sha256; c=relaxed/relaxed; t=1797654418;
-	h=DMARC-Filter:DKIM-Signature:Received:From:To:Subject:Date:Message-ID:
+	a=rsa-sha256; c=relaxed/relaxed; t=1797993868;
+	h=DMARC-Filter:Received:DKIM-Signature:From:To:Subject:Date:Message-ID:
 	 Reply-To:List-Unsubscribe:MIME-Version:Content-Type:
 	 Content-Transfer-Encoding;
-	bh=pxjvUueCdhIyjuKz4RPcN2Xg+AkEWomU/btxMDI2CjE=;
-	b=BKFs8DKzpRAgb8v2/N0saE+O50tto7VMesv3CW2B8TYntYWbQKjLVbx1ts6U8EL6JYe6
-	 QTxsAhKALI2dg0EtxrSAd3Qs1IXm3C8TI/Yi5z7uzHMQAudSdEXdmzuD4z/QOvXoUxC3L
-	 0kp/mvTvthKCICZBV9Y/hNKd8HSRyb9SBlJHxA75mfbVe/h5nVetMgOSR9rU4O5pu7hVE
-	 4FyIsW4MbWvDKPpKpORizhFerzJ1QXo201xygAtvuwjyIWpSxXuCs9lPGKtNQH9OEIcxb
-	 ddp41D3LO8NtM7ER+RuCVerJMiFuA2ekf1HDy476qgyl/llUT4Bd4kBjQBzjOg7V07w==
+	bh=daBs9xdLV8pxxsa1mhrus2KYIVDK6CQaPB8HY0LVeJs=;
+	b=NhnWWhdj96WOLUSBAa26fH3cDZ8Ugp9VlYqKNzCFobTeBpTSgRScYu2V6V4E0/Zp4u1j
+	 6ELK5qEvvplnKPzzmhwp1RrO3AHO2MgUMkbhsuInOykodS5KaB6PJ3mju5AIVLpeSx9+1
+	 tiyZlkLkwWqqEGzdEUFItx81+/AkW5xgBrssDjPNuMXgSIjOiDQWKxg14aq8vbJECs5W8
+	 mkrCazaUaGk9D/knhXqHIg4LEFR2i8oXcCTjvXloXvE6H9/+NOgm8lStfZVaPp7i1ZXRN
+	 BNkrvo9KePAKYCGTyClu3Nne4G59caPn/TlDQIj37M0eI2qBdak691BX1m6eM7HbfHw==
 ARC-Authentication-Results: i=1; smtp.subspace.kernel.org; 
 	dmarc=pass header.from=rzyxf.com;
 	spf=pass smtp.mailfrom=dsn.rzyxf.com;
-	dkim=pass header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta249r20261209 header.b=XZOmLY6B;
-	arc=none smtp.remote-ip=5.182.19.37
-Received: from mta37.z-s-xgt.com (mta37.z-s-xgt.com [5.182.19.37])
+	dkim=pass header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta249r20261209 header.b=CB8Mtdao;
+	arc=none smtp.remote-ip=163.5.26.105
+Received: from mta105.z-s-xgt.com (mta105.z-s-xgt.com [163.5.26.105])
 	(using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits)
 	 key-exchange X25519 server-signature ECDSA (prime256v1) server-digest SHA256)
 	(No client certificate requested)
-	by smtp.subspace.kernel.org (Postfix) with ESMTPS id C8655606A32D
-	for <linux-numa@vger.kernel.org>; Sat, 19 Dec 2026 04:26:57 +0000 (UTC)
-DMARC-Filter: OpenDMARC Filter v1.4.2 smtp.subspace.kernel.org C8655606A32D
+	by smtp.subspace.kernel.org (Postfix) with ESMTPS id ECDAC606A31A
+	for <linux-numa@vger.kernel.org>; Wed, 23 Dec 2026 02:44:27 +0000 (UTC)
+DMARC-Filter: OpenDMARC Filter v1.4.2 smtp.subspace.kernel.org ECDAC606A31A
 Authentication-Results: smtp.subspace.kernel.org; dmarc=pass (p=none dis=none) header.from=rzyxf.com
 Authentication-Results: smtp.subspace.kernel.org; spf=pass smtp.mailfrom=dsn.rzyxf.com
 Authentication-Results: smtp.subspace.kernel.org;
-	dkim=pass (2048-bit key, unprotected) header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta249r20261209 header.b=XZOmLY6B
-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/simple; d=rzyxf.com;
-	s=mta249r20261209; t=1797654410;
-	bh=pxjvUueCdhIyjuKz4RPcN2Xg+AkEWomU/btxMDI2CjE=;
+	dkim=pass (2048-bit key, unprotected) header.d=rzyxf.com header.i=@rzyxf.com header.a=rsa-sha256 header.s=mta249r20261209 header.b=CB8Mtdao
+Received: from mta102b.rzyxf.com (localhost [127.0.0.1])
+	by mta105.z-s-xgt.com (Postfix) with ESMTP id A9A3E7DB6B0
+	for <linux-numa@vger.kernel.org>; Tue, 22 Dec 2026 10:01:01 +0000 (GMT)
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=rzyxf.com;
+	s=mta249r20261209; t=1797933661;
+	bh=daBs9xdLV8pxxsa1mhrus2KYIVDK6CQaPB8HY0LVeJs=;
 	h=From:To:Subject:Date:Reply-To:List-Unsubscribe:From;
-	b=XZOmLY6BEplJAnuq/vNUaVOGZH4//Zs4tUFGc/tlZR03LhBN0qPwZnReEcpjnZcmI
-	 3cwDPo5++G6n9W1EevMblnYgWIhHIzISpFfDpAWZksTUObLAIQTPvQoq3pGQXxoxdb
-	 uQbXG7rpjQ5MMOvDs5VACB52fwhK67X0pgEVEpyI2OhJNZwbxOL0dUjE+Aj/yqFzCH
-	 pRaPmavrBbAkOlNMCuOE0FpHg8LR6oAhO4PQ81o8aHjJG6Jh6YNwrIMjbIucbBaGOF
-	 /56ZLnXlNLuMBS4GvbfujcXKmpp2Ufgpp7NAhqEe77Aj4suei81xX3vMh5QFD4HzUA
-	 shFFOieRuJLFQ==
-Received: from [127.0.1.1] (localhost [127.0.0.1])
-	by mta37.z-s-xgt.com (Postfix) with ESMTP id 4F78D14073B
-	for <linux-numa@vger.kernel.org>; Sat, 19 Dec 2026 04:26:50 +0000 (UTC)
-From: "Jakob Lindqvist (Heilbronn Fahrradbau)" <order@rzyxf.com>
+	b=CB8MtdaoBPfkQkELamoGqfgGRBsWHRTgsChkHhNuJYoiqoJ8DnfNA9ZC70YC/5qbn
+	 QCcvOBOfrCYJyOQspy6Vl+YCW8YbHfBKe9FgVHaeB42iwlebTo5TZFM2DCqTzYp0nv
+	 EOE+BmVjX5jFB10Fo3GWKbwpAMYjllGhOaxdYJzym1L1cJTAU3wq8JLqY6tOc9ihNp
+	 uieumB7fCsN4L4Qi5hGTu8JalE7qsJXRVVEwYrQ2+wfp92wdB5zRgW5ekt6oMNjwA6
+	 MjMUXAhvsqKK6nrt8VXXj5StzqQvYHHpLvh/gyNFQsPsrn3yiDTA9Wv5s11NAcab0P
+	 rGbaxCOebZ1Nw==
+From: "Rebecca Vogt (Weimar Fahrradbau)" <order@rzyxf.com>
 To: linux-numa@vger.kernel.org
-Subject: Six factory electric two-wheeler lines ready in Germany
-Date: Sat, 19 Dec 2026 04:26:50 GMT
-Message-ID: <cp2612r9-mta37-b011-4040-827c8acd@rzyxf.com>
+Subject: Evaluate our six segments through a small mixed trial batch
+Date: Tue, 22 Dec 2026 10:01:01 GMT
+Message-ID: <cp2612r10-mta105-b004-2330-6d83811c@rzyxf.com>
 Reply-To: order@rzyxf.com
 X-Mailing-List: linux-numa@vger.kernel.org
 List-Id: <linux-numa.vger.kernel.org>
@@ -64,57 +64,56 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
-Hello,
+Good day,
 
-Good day from Jakob Lindqvist at Heilbronn Fahrradbau, where we focus on Eu=
-ropean cycle trade cooperation. Combining our own electric two-wheeler manu=
-facturing floor with a permanent German warehouse keeps fresh inventory clo=
-se to partners across Europe.
+A brief hello from Rebecca Vogt at Weimar Fahrradbau, where we handle direc=
+t partnerships across the European cycle market. Every vehicle we supply is=
+ built inside our own factory and positioned customs-cleared in our German =
+warehouse.
 
-European bicycle businesses often face frustrating ocean container lead tim=
-es and port bottlenecks precisely when riding weather improves. By staging =
-factory-built, customs-cleared inventory inside our German warehouse, we ma=
-ke 3-5 business day regional EU transit a dependable routine. This direct f=
-actory-to-German-hub structure protects manufacturing consistency while all=
-owing nimble replenishment across every peak month.
+Because we own both the production floor and our German warehouse, customs-=
+cleared electric two-wheelers stay stationed in central Europe throughout t=
+he year. EU road transit out of Germany takes 3-5 business days, replacing =
+slow sea-container schedules and unpredictable port clearances with calm re=
+gional movement. Direct factory oversight also keeps frame finishes and spe=
+cifications uniform across repeat runs.
 
-Below is a clear summary of the six electric bicycle and electric motorcycl=
-e lines held in Germany:
-- Urban step-through commuter electric bicycles: balanced low-clearance fra=
-mes built for predictable stop-start handling across bustling city centers.
-- Trekking and touring electric bicycles: supportive cross-region frames pa=
-iring all-day riding comfort with dependable frame rigidity on tarmac.
-- Compact folding electric bicycles: tidy fold-flat models slipping effortl=
-essly into commuter rail racks, boat cabins, and workplace storage rooms.
-- All-terrain mountain wide-tire electric bicycles: bold high-grip trail bu=
-ilds tailored to steep forest slopes, slush, and rugged backcountry.
-- Family and commercial cargo electric bicycles: spacious heavy-duty utilit=
-y frames made for child seats, market hauls, and urban service teams.
-- Street electric motorcycles and mopeds: contemporary zero-exhaust road mo=
-dels designed for effortless acceleration and calm peri-urban transit.
+Inside our customs-cleared German warehouse, we keep six complete electric =
+two-wheeler lines ready:
+- City and commuter step-through electric bicycles: lightweight low-entry b=
+uilds shaped for calm handling, daily shopping trips, and routine rides.
+- Touring and trekking electric bicycles: adaptable endurance frames built =
+for open countryside roads, canal tracks, and active weekend touring.
+- Compact folding electric bicycles: tidy fold-flat bicycles tailored to fe=
+rry commuters, caravan trips, office desks, and modest flats.
+- Off-road mountain fat-tire electric bicycles: high-grip wide-tire builds =
+mastering steep woodland passes, loose dirt, and rough rural paths.
+- Family and cargo electric bicycles: heavy-load utility frames providing c=
+onfident balance for child seats, errands, and neighborhood fleets.
+- Street-legal electric motorcycles and mopeds: modern quiet two-wheelers b=
+uilt for responsive urban riding without exhaust or engine noise.
 
-Every line passes documented batch inspection prior to release, includes fu=
-ll EU compliance documentation for European roads, and can be sampled throu=
-gh a small mixed trial batch from our German warehouse.
+We run disciplined batch checks on every factory series and provide complet=
+e EU conformity files for trade and showroom clarity. European partners can=
+ easily start with a small mixed trial batch drawn directly from ready Germ=
+an stock.
 
-Our German warehouse supports local bicycle shops, independent dealers, and=
- regional distributors with agile regional restocking and direct factory co=
-ntinuity. Opening with a small mixed trial batch lets your staff confirm as=
-sembly finish, inspect EU compliance records, and gauge customer interest c=
-leanly. Beyond existing trade accounts, we actively grow new local dealer p=
-artnerships across European regions. Online bicycle stores are also welcome=
- to use direct German warehouse fulfillment without holding local inventory=
-.
+Across European cities and regional cycling hubs, we partner directly with =
+independent bike shops, regional wholesalers, and online bike stores. Local=
+ bicycle retailers and wholesalers rely on our customs-cleared German stock=
+ for calm seasonal planning and uniform build standards. Online bike stores=
+ operating without own storage can build a complete electric two-wheeler ca=
+talog backed by direct fulfillment from our German warehouse.
 
-To start a straightforward conversation about German warehouse replenishmen=
-t or direct online store fulfillment, reply briefly with your business type=
- (bicycle shop, dealer, distributor, or online store), country or region, a=
-nd categories of interest. We will gladly send our current German stock she=
-et, full model specifications, EU compliance files, and partner terms.
+If your team is shortlisting direct electric two-wheeler factories for the =
+seasons ahead, write back briefly with your store type, region, and preferr=
+ed categories. Our partner desk will share our up-to-date German stock shee=
+t, detailed model specs, EU conformity files, and partner terms.
 
-Kind regards,
-Jakob Lindqvist
-Heilbronn Fahrradbau
+Sincerely,
+Rebecca Vogt
+Weimar Fahrradbau
 
-To opt out of all upcoming German warehouse notes, send a brief STOP reply.
+Should this note fall outside your focus, reply STOP and we will take your =
+address off our list.
 
